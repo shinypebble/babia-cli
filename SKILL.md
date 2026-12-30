@@ -41,7 +41,9 @@ babia nursing log --left-minutes 10 --right-minutes 5 --confirm
 - If the parent gives one total and no sides, do not split it. Put their words
   in `--text`, for example `--text "20 minutes"`, and add `--last-side left` if
   they said where the feed ended.
-- If a nursing timer runs in the app, this finishes that feed.
+- If a nursing timer runs in the app, a feed that ended now finishes it. An
+  earlier feed is its own entry, and the timer runs on. Read `text` in the
+  answer to see which one Babia saved.
 - Milk from a bottle, breast milk too, is `babia bottle log`.
 
 ## Other commands
