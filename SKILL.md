@@ -25,6 +25,11 @@ yet.
 - Never print the key, repeat it in the chat, or put it in a command line, a
   note, or a log.
 - `babia auth status` tells you if the key works.
+- The key can belong to another account than a Babia connector that you also
+  have. Before the first write, make sure that `babia baby list` gives the
+  same babies as the connector. If it does not, stop and tell the parent.
+- To take away your access, the parent revokes the key in Settings. Removing a
+  connector does not revoke a key.
 
 ## Log a nursing feed
 
@@ -110,4 +115,8 @@ a terminal, both are plain text: add `--json` to get JSON there.
 | 4         | A write without `--confirm`     | See "Confirm" above.                                   |
 | 5         | Babia refused the change        | Read `message`, and ask the parent if you need to.     |
 | 6         | Too many calls with this key    | Wait for `retryAfter` seconds.                         |
-| 7         | No answer. A write may be saved | Look with `babia entry list` before you send it again. |
+| 7         | No answer. A write may be saved | See below.                                             |
+
+After exit code 7, look with `babia entry list` before you send an entry again.
+That list does not show feedback. If `feedback send` gets no answer, tell the
+parent, and send it again only if they say so.
