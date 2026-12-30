@@ -23,8 +23,8 @@ The CLI reads the parent's API key from `BABIA_TOKEN`, then from the file in
 If you have a browser and secure storage, offer to make the key for the parent.
 After their yes:
 
-1. Open the link. If Babia asks for a sign-in, let the parent sign in, and then
-   open the link again, because the sign-in returns to another tab.
+1. Open the link. If Babia asks for a sign-in, let the parent sign in. Babia then
+   comes back to the same page.
 2. The browser can be signed in as somebody else. Ask the parent which email
    address they use for Babia, and compare it with the one on this page. If they
    differ, stop, and do not repeat the address on the page.
