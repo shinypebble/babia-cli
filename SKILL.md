@@ -117,6 +117,8 @@ a terminal, both are plain text: add `--json` to get JSON there.
 | 6         | Too many calls with this key    | Wait for `retryAfter` seconds.                         |
 | 7         | No answer. A write may be saved | See below.                                             |
 
-After exit code 7, look with `babia entry list` before you send an entry again.
-That list does not show feedback. If `feedback send` gets no answer, tell the
+After exit code 7, look for the entry before you send it again. `babia entry
+list` shows the last 24 hours, so give it the time of an older entry (see its
+`--help`). A line of a batch with an `idempotency_key` is safe to send again.
+The list does not show feedback. If `feedback send` gets no answer, tell the
 parent, and send it again only if they say so.
