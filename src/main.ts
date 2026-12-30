@@ -5,7 +5,7 @@ import { confirming, type Globals, pinTimes, readCommand, readFlags, waited } fr
 import { findToken, forgetToken, saveToken } from "./auth.ts";
 import { callTool, type ToolAnswer, useProxy } from "./client.ts";
 import { type Command, COMMANDS, findCommand } from "./commands.ts";
-import { CliError, EXIT, usage } from "./errors.ts";
+import { CliError, EXIT, usage, reasons } from "./errors.ts";
 import { commandHelp, EXTRA_COMMANDS, mainHelp } from "./help.ts";
 import { problems } from "./validate.ts";
 
@@ -133,12 +133,39 @@ interface Change {
   destructive: boolean;
 }
 
+/** True if Babia gives this entry the time at which it arrives. */
+function untimed(entry: Record<string, unknown>): boolean {
+  return entry.at === undefined && entry.minutes_ago === undefined;
+}
+
+/** A yes that comes later moves an entry with no time, so the preview says so. */
+function timeNote(command: Command, changes: Change[]): string {
+  const { properties = {} } = command.tool.inputSchema;
+  const entries = properties.entries
+    ? changes.flatMap(({ input }) => input.entries as Record<string, unknown>[])
+    : "minutes_ago" in properties && !("entry_id" in properties)
+      ? changes.map(({ input }) => input)
+      : [];
+  const nursing = (entry: Record<string, unknown>) =>
+    command.tool.name === "log_nursing" || entry.type === "nursing";
+  const open = entries.filter(untimed);
+  return [
+    open.some((entry) => !nursing(entry))
+      ? " With no time, an entry gets the moment you send it. If the parent answers later, add the time."
+      : "",
+    // Its time fields say when the feed started, so "add the time" would move it.
+    open.some(nursing)
+      ? " With no time, a nursing feed ends at the moment you send it. If the parent answers later, add the time when the feed started."
+      : "",
+  ].join("");
+}
+
 function preview(command: Command, changes: Change[], globals: Globals): void {
   const confirm = confirming(command, changes[0]?.input ?? {}, globals);
   const relative = JSON.stringify(changes).includes('minutes_ago"');
   const again = `${globals.stdin ? " Send the same lines on stdin again." : ""}${
     relative ? " Some entries have minutes_ago, which counts from the moment you send them." : ""
-  }`;
+  }${timeNote(command, changes)}`;
   print(
     {
       ok: globals.dryRun,
@@ -311,7 +338,12 @@ async function main(argv: string[]): Promise<void> {
   const [first = "--help", second = "", ...rest] = argv;
   if (["--help", "-h", "help"].includes(first)) return void process.stdout.write(`${mainHelp()}\n`);
   if (["--version", "-v"].includes(first)) return void process.stdout.write(`${pkg.version}\n`);
-  if (first === "agent" && !second) return void process.stdout.write(guide);
+  const words = argv.filter((word) => !["--help", "-h", "--json"].includes(word));
+  const asked = argv.includes("--help") || argv.includes("-h");
+  if (first === "agent" && words.length === 1 && !asked) return void process.stdout.write(guide);
+  const groups = [...Object.keys(COMMANDS), ...Object.keys(EXTRA_COMMANDS)];
+  if (asked && words.length === 1 && groups.some((each) => each.split(" ")[0] === first))
+    return void process.stdout.write(`${mainHelp()}\n`);
   if (first === "schema") return schema(argv.slice(1));
   useProxy();
   const name = `${first} ${second}`.trim();
@@ -341,7 +373,7 @@ try {
   const { code, message, remediation, details, exitCode } = error;
   const body = { ok: false, error: { code, message, remediation, exitCode, ...details } };
   process.stderr.write(
-    `${hideKeys(asJson ? JSON.stringify(body, null, 2) : `${message}\n${remediation}`)}\n`,
+    `${hideKeys(asJson ? JSON.stringify(body, null, 2) : `${message}\n${reasons(details)}${remediation}`)}\n`,
   );
   process.exitCode = exitCode;
 }

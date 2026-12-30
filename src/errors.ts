@@ -27,3 +27,11 @@ export class CliError extends Error {
 export function usage(message: string, remediation: string, details?: Record<string, unknown>) {
   return new CliError(EXIT.usage, "usage", message, remediation, details);
 }
+
+/** In a terminal, the reason for each wrong line. JSON has them in `lines`. */
+export function reasons({ lines }: CliError["details"]): string {
+  if (!Array.isArray(lines)) return "";
+  return (lines as { line: number; problems: string[] }[])
+    .map(({ line, problems }) => `Line ${line}: ${problems.join(" ")}\n`)
+    .join("");
+}

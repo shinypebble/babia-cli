@@ -25,11 +25,14 @@ After their yes:
 
 1. Open the link. If Babia asks for a sign-in, let the parent sign in, and then
    open the link again, because the sign-in returns to another tab.
-2. Under API keys, type a name that says where the key is, such as "Muse". Let
+2. The browser can be signed in as somebody else. Ask the parent which email
+   address they use for Babia, and compare it with the one on this page. If they
+   differ, stop, and do not repeat the address on the page.
+3. Under API keys, type a name that says where the key is, such as "Muse". Let
    the parent pick when it expires. Then tap "Make a key".
-3. Babia shows the key only once. Copy it straight into your secure storage,
+4. Babia shows the key only once. Copy it straight into your secure storage,
    and tap "Done".
-4. Run `babia auth status`.
+5. Run `babia auth status`.
 
 - Keep the key in your secure storage for secrets, if you have one. The host is
   `api.babia.app`.

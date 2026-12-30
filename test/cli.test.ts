@@ -431,4 +431,38 @@ describe("from the first review", () => {
     expect(Object.keys(nap).sort()).toEqual(["at", "ended_at", "type"]);
     expect(Date.parse(nap.ended_at) - Date.parse(nap.at)).toBe(60 * 60_000);
   });
+
+  test("a preview says that an entry with no time gets the moment of the yes", async () => {
+    const note = "With no time, an entry gets the moment you send it.";
+    const bottle = ["bottle", "log", "--amount", "3"];
+    const message = async (args: string[], stdin = "") =>
+      JSON.parse((await babia("node", args, {}, stdin)).out).message as string;
+    expect(await message(bottle)).toContain(note);
+    expect(await message([...bottle, "--minutes-ago", "0"])).not.toContain(note);
+    const nursed = await message(["nursing", "log", "--left-minutes", "10"]);
+    expect(nursed).toContain("add the time when the feed started");
+    expect(nursed).not.toContain(note);
+    expect(await message(["entry", "delete", "--entry-id", crypto.randomUUID()])).not.toContain(
+      note,
+    );
+    expect(await message(["entry", "log", "--stdin"], '{"type":"diaper","kind":"wet"}')).toContain(
+      note,
+    );
+  });
+
+  test("help and the guide answer where an agent looks for them", async () => {
+    for (const args of [
+      ["nursing", "--help"],
+      ["schema", "--help"],
+      ["agent", "--help"],
+    ]) {
+      const { out, code } = await babia("node", args);
+      expect(code).toBe(0);
+      expect(out).toContain("Usage: babia <command>");
+    }
+    expect((await babia("node", ["nursign", "--help"])).code).toBe(2);
+    const { out, code } = await babia("node", ["agent", "--json"]);
+    expect(code).toBe(0);
+    expect(out).toContain("# Babia from the command line");
+  });
 });

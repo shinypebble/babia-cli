@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pinTimes, readCommand, waited } from "../src/args.ts";
 import { COMMANDS, findCommand, flagsOf, GLOBAL_FLAGS, TOOLS } from "../src/commands.ts";
+import { knowsProxyVariable } from "../src/client.ts";
+import { reasons } from "../src/errors.ts";
 import { commandHelp, mainHelp } from "../src/help.ts";
 import { problems } from "../src/validate.ts";
 
@@ -115,4 +117,18 @@ test("a wait moves no entry, and an entry with a key stays as it is", () => {
   for (const same of [at, keyed, { type: "nursing", left_minutes: 5 }])
     expect(waited(same, 2)).toEqual(same);
   expect(pinTimes({ entries: [keyed] })).toEqual({ entries: [keyed] });
+});
+
+test("a terminal shows why each line is wrong", () => {
+  const lines = [
+    { line: 2, problems: ["kind is not right."] },
+    { line: 3, problems: ["One.", "Two."] },
+  ];
+  expect(reasons({ lines })).toBe("Line 2: kind is not right.\nLine 3: One. Two.\n");
+  expect(reasons({})).toBe("");
+});
+
+test("only a Node that knows the proxy variable is told to set it", () => {
+  const known = ["22.4.1", "22.20.0", "22.21.0", "23.11.0", "24.0.0", "26.1.0"];
+  expect(known.filter(knowsProxyVariable)).toEqual(["22.21.0", "24.0.0", "26.1.0"]);
 });
