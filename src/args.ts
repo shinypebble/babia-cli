@@ -72,9 +72,10 @@ export function quote(word: string): string {
 
 /** How the caller started the CLI, so that a command it is given works the same way. */
 export function program(env: NodeJS.ProcessEnv = process.env): string {
-  // bunx sets npm_command too, so it comes first. Only --bun can read the keychain.
+  // Bun sets npm_command too, so it comes first. Only --bun can read the keychain.
+  // `bun x`, not `bunx`: some machines, such as Muse's, have no `bunx` program.
   if (env.npm_config_user_agent?.startsWith("bun/"))
-    return process.versions.bun ? "bunx --bun babia" : "bunx babia";
+    return process.versions.bun ? "bun x --bun babia" : "bun x babia";
   return env.npm_command === "exec" ? "npx --yes babia" : "babia";
 }
 

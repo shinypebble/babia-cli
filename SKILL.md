@@ -10,15 +10,15 @@ the parent said. Never guess minutes, amounts, or times.
 
 ## Run it
 
-Run it with no install: `npx --yes babia <command>`, or `bunx --bun babia <command>`.
-It needs Node 22.4 or later, or Bun. The commands below leave out `npx --yes`.
+Run it with no install: `bun x --bun babia <command>`. This works also where the
+`bunx` program is missing. Without Bun, use `npx --yes babia <command>` with
+Node 22.4 or later. The commands below leave out `bun x --bun`.
 
 ## The key
 
 The CLI reads the parent's API key from `BABIA_TOKEN`, then from the file in
 `--token-file`. The parent makes the key in the Babia app, under Settings,
-Account, API keys. If that section is not there, the account cannot make keys
-yet.
+Account, API keys.
 
 - Keep the key in your secure storage for secrets, if you have one. The host is
   `api.babia.app`.

@@ -4,30 +4,30 @@ The command line for [Babia](https://babia.app), the shared baby log. It is
 made for scripts, imports, and AI agents that have a shell.
 
 ```sh
-npx --yes babia --help
+bun x --bun babia --help
 ```
 
-It runs with Node 22.4 or later, or with Bun (`bunx --bun babia`), and it has no
-dependencies to install.
+It runs with [Bun](https://bun.sh), and it has no dependencies to install.
+`bunx` is the same as `bun x`. Without Bun, use `npx --yes babia` with Node 22.4
+or later.
 
 ## Set up
 
-1. Make an API key in the Babia app, under Settings, Account, API keys. If
-   you do not see that section, your account cannot make keys yet.
+1. Make an API key in the Babia app, under Settings, Account, API keys.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;
-   - the system's keychain: `pbpaste | bunx --bun babia auth login`. Then run
-     every command with `bunx --bun babia`, because Node cannot read the
-     keychain.
-3. Run `npx --yes babia auth status`, or `bunx --bun babia auth status` for a
-   key in the keychain.
+   - the system's keychain: `pbpaste | bun x --bun babia auth login`. Only Bun
+     can read the keychain, and Node cannot.
+3. Run `bun x --bun babia auth status`.
 
 A key can read, change, and delete the entries of your family. Keep it secret.
 The CLI sends it only to `api.babia.app`. For a test, `BABIA_URL` can name
 `babia.app` or a server on your own computer, and no other address.
 
 ## Use
+
+These examples leave out `bun x --bun`.
 
 ```sh
 babia baby list
