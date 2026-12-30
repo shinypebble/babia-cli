@@ -136,7 +136,7 @@ test("only a Node that knows the proxy variable is told to set it", () => {
 
 test("the documents name the package as npm does", async () => {
   for (const file of ["README.md", "SKILL.md"]) {
-    const text = await Bun.file(file).text();
+    const text = await Bun.file(join(import.meta.dir, "..", file)).text();
     const named = [...text.matchAll(/(?:bun x --bun|npx --yes|install -g) ([\w@/-]+)/g)];
     expect(named.length).toBeGreaterThan(1);
     for (const [, name] of named) expect(name).toBe(pkg.name);

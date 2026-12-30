@@ -1,5 +1,5 @@
 {
-  "name": "babia-cli",
+  "name": "@shinypebbletech/babia",
   "version": "0.1.0",
   "description": "The command line for Babia, the shared baby log. Made for scripts and AI agents.",
   "keywords": [
@@ -27,6 +27,9 @@
     "SKILL.md"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "bun build src/main.ts --target=node --outfile=dist/babia.js",
     "generate": "bun run scripts/generate.ts",

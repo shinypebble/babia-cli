@@ -10,10 +10,17 @@ the parent said. Never guess minutes, amounts, or times.
 
 ## Run it
 
-Run it with no install: `bun x --bun babia-cli <command>`. This works also where
-the `bunx` program is missing. Without Bun, use `npx --yes babia-cli <command>`
-with Node 22.4 or later. The npm package is `babia-cli`. The commands below say
-`babia` for short: `babia baby list` is `bun x --bun babia-cli baby list`.
+Run it with no install:
+
+```sh
+bun x --bun @shinypebbletech/babia <command>
+```
+
+This works also where the `bunx` program is missing. Without Bun, use
+`npx --yes @shinypebbletech/babia <command>` with Node 22.4 or later.
+
+The npm package is `@shinypebbletech/babia`. The commands below say `babia` for
+short, so write `bun x --bun @shinypebbletech/babia` in its place.
 
 ## The key
 
