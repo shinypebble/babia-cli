@@ -385,7 +385,11 @@ describe("from the first review", () => {
 
   test("an idempotency_key that starts like a key is no key", async () => {
     const { seen, env } = serve(() => ok("Logged.", { entries: [{}] }));
-    const entry = { type: "diaper", kind: "wet", idempotency_key: "babia_daycare_2026_01_05" };
+    const entry = {
+      type: "diaper",
+      kind: "wet",
+      idempotency_key: "babia_daycarereport_2026_01_05",
+    };
     const args = ["entry", "log", "--stdin", "--confirm"];
     const { code } = await babia("node", args, env, JSON.stringify(entry));
     expect(code).toBe(0);

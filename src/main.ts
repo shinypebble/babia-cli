@@ -21,8 +21,12 @@ function print(json: unknown, text: string): void {
   process.stdout.write(`${hideKeys(asJson ? JSON.stringify(json, null, 2) : text)}\n`);
 }
 
-/** A Babia key is `babia_` and 64 letters. This also finds one that was cut, and no idempotency_key. */
-const KEYS = /babia_[A-Za-z]{12,}/g;
+/**
+ * A Babia key is `babia_` and 64 letters. 32 letters are always a key, and a
+ * shorter piece only when nothing joins on to it, so that an idempotency_key
+ * such as `babia_daycarereport_2026` is not one.
+ */
+const KEYS = /babia_(?:[A-Za-z]{32,}|[A-Za-z]{12,}(?![A-Za-z0-9_-]))/g;
 
 /** No message may show a key, also not one that was typed in the wrong place. */
 function hideKeys(text: string): string {
