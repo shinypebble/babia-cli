@@ -72,8 +72,10 @@ export function quote(word: string): string {
 
 /** How the caller started the CLI, so that a command it is given works the same way. */
 export function program(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.npm_command === "exec") return "npx --yes babia";
-  return env.npm_config_user_agent?.startsWith("bun/") ? "bunx babia" : "babia";
+  // bunx sets npm_command too, so it comes first. Only --bun can read the keychain.
+  if (env.npm_config_user_agent?.startsWith("bun/"))
+    return process.versions.bun ? "bunx --bun babia" : "bunx babia";
+  return env.npm_command === "exec" ? "npx --yes babia" : "babia";
 }
 
 /** The exact command that saves this change. */
@@ -100,8 +102,13 @@ export function confirming(command: Command, input: Record<string, unknown>, glo
  * The input with "minutes ago" turned into a clock time, so that the change
  * keeps its time however long the parent takes to say yes.
  */
-export function pinTimes(input: Record<string, unknown>, now = new Date()) {
+export function pinTimes(
+  input: Record<string, unknown>,
+  now = new Date(),
+): Record<string, unknown> {
   const pinned = { ...input };
+  if (Array.isArray(pinned.entries))
+    pinned.entries = pinned.entries.map((entry) => pinTimes(entry as Record<string, unknown>, now));
   for (const [ago, at] of [
     ["minutes_ago", "at"],
     ["ended_minutes_ago", "ended_at"],

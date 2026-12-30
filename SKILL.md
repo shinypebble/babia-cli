@@ -10,7 +10,7 @@ the parent said. Never guess minutes, amounts, or times.
 
 ## Run it
 
-Run it with no install: `npx --yes babia <command>`, or `bunx babia <command>`.
+Run it with no install: `npx --yes babia <command>`, or `bunx --bun babia <command>`.
 It needs Node 22 or later, or Bun. The commands below leave out `npx --yes`.
 
 ## The key
@@ -86,7 +86,8 @@ it.
 
 ## When it fails
 
-Answers are JSON on stdout. Errors are JSON on stderr, with a `remediation`.
+Answers are JSON on stdout. Errors are JSON on stderr, with a `remediation`. In
+a terminal, both are plain text: add `--json` to get JSON there.
 
 | Exit code | Meaning                         | What to do                                             |
 | --------- | ------------------------------- | ------------------------------------------------------ |

@@ -7,7 +7,7 @@ made for scripts, imports, and AI agents that have a shell.
 npx --yes babia --help
 ```
 
-It runs with Node 22 or later, or with Bun (`bunx babia`), and it has no
+It runs with Node 22 or later, or with Bun (`bunx --bun babia`), and it has no
 dependencies to install.
 
 ## Set up
@@ -17,11 +17,14 @@ dependencies to install.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;
-   - the system's keychain: `pbpaste | bunx babia auth login` (Bun only).
+   - the system's keychain: `pbpaste | bunx --bun babia auth login`. Then run
+     every command with `bunx --bun babia`, because Node cannot read the
+     keychain.
 3. Run `npx --yes babia auth status`.
 
 A key can read, change, and delete the entries of your family. Keep it secret.
-The CLI sends it only to `api.babia.app`.
+The CLI sends it only to `api.babia.app`. For a test, `BABIA_URL` can name
+`babia.app` or a server on your own computer, and no other address.
 
 ## Use
 

@@ -168,7 +168,7 @@ export async function callTool(
       EXIT.rateLimit,
       reason ?? "rate_limited",
       said ?? "This key made too many calls.",
-      `Nothing was saved by this call. Try again in ${seconds} seconds.`,
+      `Try again in ${seconds} seconds. This call saved nothing.`,
       { retryAfter: seconds },
     );
   }
@@ -190,7 +190,7 @@ export async function callTool(
       EXIT.refused,
       "refused",
       said ?? text,
-      "Nothing was saved. Read the message, correct the input or ask the parent, then try again.",
+      "This call saved nothing. Read the message, correct the input or ask the parent, then try again.",
     );
   return { data: message.result?.structuredContent ?? null, text };
 }

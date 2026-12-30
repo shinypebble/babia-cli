@@ -21,9 +21,25 @@ function print(json: unknown, text: string): void {
   process.stdout.write(`${asJson ? JSON.stringify(json, null, 2) : text}\n`);
 }
 
+const KEYS = /babia_[\w-]{12,}/g;
+
 /** No message may show a key, also not one that was typed in the wrong place. */
 function hideKeys(text: string): string {
-  return text.replace(/babia_[A-Za-z]{12,}/g, "[API key]");
+  return text.replace(KEYS, "[API key]");
+}
+
+/** A key in an entry would be shown to both parents, and in the preview. */
+function refuseKeys(input: unknown): void {
+  if (JSON.stringify(input).search(KEYS) !== -1)
+    throw usage(
+      "Nothing was sent, because the input has an API key in it.",
+      "Take the key out of the input. The CLI reads it from BABIA_TOKEN or --token-file.",
+    );
+}
+
+function noDryRun(globals: Globals): void {
+  if (globals.dryRun)
+    throw usage("--dry-run is only for a command that saves something.", "Leave it out.");
 }
 
 async function readStdin(hint: string): Promise<string> {
@@ -93,7 +109,10 @@ interface Change {
 
 function preview(command: Command, changes: Change[], globals: Globals): void {
   const confirm = confirming(command, changes[0]?.input ?? {}, globals);
-  const again = globals.stdin ? " Send the same lines on stdin again." : "";
+  const relative = globals.stdin && JSON.stringify(changes).includes('minutes_ago"');
+  const again = `${globals.stdin ? " Send the same lines on stdin again." : ""}${
+    relative ? " Some lines have minutes_ago, which counts from the moment you send them." : ""
+  }`;
   print(
     {
       ok: globals.dryRun,
@@ -108,6 +127,13 @@ function preview(command: Command, changes: Change[], globals: Globals): void {
       .join("\n")}\n\nTo save it, run:\n  ${confirm}${again && `\n${again.trim()}`}`,
   );
   if (!globals.dryRun) process.exitCode = EXIT.confirm;
+}
+
+/** "Lines 1 to 20": the blank lines between two numbers do not matter. */
+function range(numbers: number[]): string {
+  const [first] = numbers;
+  const last = numbers.at(-1);
+  return first === last ? `Line ${first}` : `Lines ${first} to ${last}`;
 }
 
 /** Save the entries in batches of 20. Each batch is all or nothing, but the whole import is not. */
@@ -129,13 +155,24 @@ async function saveLines(command: Command, lines: Line[], token: string): Promis
           await new Promise((done) => setTimeout(done, seconds * 1000));
           continue;
         }
-        throw new CliError(error.exitCode, error.code, error.message, error.remediation, {
-          ...error.details,
-          savedLines: lines.slice(0, start).map(({ line }) => line),
-          savedEntries: saved,
-          failedLines: batch.map(({ line }) => line),
-          notSentLines: lines.slice(start + BATCH).map(({ line }) => line),
-        });
+        const numbers = (some: Line[]) => some.map(({ line }) => line);
+        const progress = {
+          savedLines: numbers(lines.slice(0, start)),
+          failedLines: numbers(batch),
+          notSentLines: numbers(lines.slice(start + BATCH)),
+        };
+        const told = [
+          start && `${range(progress.savedLines)}: saved, do not send again.`,
+          `${range(progress.failedLines)}: ${error.details.outcomeUnknown ? "maybe saved" : "not saved"}.`,
+          progress.notSentLines.length && `${range(progress.notSentLines)}: not sent.`,
+        ].filter(Boolean);
+        throw new CliError(
+          error.exitCode,
+          error.code,
+          `${error.message}\n${told.join(" ")}`,
+          error.remediation,
+          { ...error.details, ...progress, savedEntries: saved },
+        );
       }
     }
     const { entries } = (answer.data ?? {}) as { entries?: unknown[] };
@@ -160,6 +197,7 @@ async function run(command: Command, args: string[]): Promise<void> {
 
   if (globals.stdin) {
     const lines = await readLines(command);
+    refuseKeys(lines);
     if (globals.dryRun || !globals.confirm) {
       const changes: Change[] = [];
       for (let start = 0; start < lines.length; start += BATCH)
@@ -173,7 +211,9 @@ async function run(command: Command, args: string[]): Promise<void> {
     return saveLines(command, lines, token);
   }
 
+  if (tool.readOnly) noDryRun(globals);
   const input = globals.input === undefined ? fields : await readInput(globals.input);
+  refuseKeys(input);
   const wrong = problems(tool.inputSchema, input);
   if (wrong.length)
     throw usage(
@@ -194,6 +234,7 @@ async function auth(verb: string, args: string[]): Promise<void> {
   const { globals } = readFlags(args, [], `auth ${verb}`);
   if (globals.json) asJson = true;
   if (globals.help) return void process.stdout.write(`${mainHelp()}\n`);
+  noDryRun(globals);
   if (verb === "login") {
     const token = (await readStdin("Pipe the key: `pbpaste | babia auth login`.")).trim();
     if (!token) throw usage("There is no key on stdin.", "Pipe the key to `babia auth login`.");

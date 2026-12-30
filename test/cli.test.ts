@@ -165,9 +165,12 @@ describe("what Babia says", () => {
   });
 
   test("a key in the wrong place is not repeated", async () => {
-    const { err, code } = await babia("node", [...nursing, KEY]);
-    expect(code).toBe(2);
-    expect(err).not.toContain(KEY);
+    for (const key of [KEY, "babia_3f8a9c12b4e5-d6_a7"]) {
+      const { err, code } = await babia("node", [...nursing, key]);
+      expect(code).toBe(2);
+      expect(err).toContain("[API key]");
+      expect(err).not.toContain(key.slice(6, 16));
+    }
   });
 
   test("a key that no request can carry is not repeated", async () => {
@@ -278,6 +281,9 @@ describe("entry log --stdin", () => {
     expect(error.savedLines).toHaveLength(20);
     expect(error.failedLines).toHaveLength(20);
     expect(error.notSentLines).toEqual([41]);
+    expect(error.message).toContain(
+      "Lines 1 to 20: saved, do not send again. Lines 21 to 40: not saved. Line 41: not sent.",
+    );
   });
 
   test("without --confirm it sends nothing", async () => {
@@ -286,5 +292,53 @@ describe("entry log --stdin", () => {
     expect(code).toBe(4);
     expect(JSON.parse(out).confirm).toBe("babia entry log --stdin --confirm");
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("from the first review", () => {
+  test("a key inside an entry is refused, and not shown", async () => {
+    const { seen, env } = serve(never);
+    for (const [args, stdin] of [
+      [["note", "log", "--text", `my key ${KEY}`], ""],
+      [["note", "log", "--text", KEY, "--confirm"], ""],
+      [["entry", "log", "--stdin"], `{"type":"note","text":"${KEY}"}`],
+    ] as [string[], string][]) {
+      const { out, err, code } = await babia("node", args, env, stdin);
+      expect(code).toBe(2);
+      expect(out + err).not.toContain(KEY);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  test("--dry-run on a command that saves nothing is refused", async () => {
+    const { seen, env } = serve(never);
+    for (const args of [
+      ["baby", "list"],
+      ["auth", "logout"],
+      ["auth", "status"],
+    ]) {
+      const { code } = await babia("bun", [...args, "--dry-run"], env);
+      expect(code).toBe(2);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  test("the confirm command keeps the way the CLI was started", async () => {
+    const env = { npm_command: "exec", npm_config_user_agent: "bun/1.5.0 npm/? node/v24" };
+    const start = async (runtime: "node" | "bun") =>
+      JSON.parse((await babia(runtime, nursing, env)).out).confirm;
+    expect(await start("bun")).toStartWith("bunx --bun babia nursing log ");
+    expect(await start("node")).toStartWith("bunx babia nursing log ");
+  });
+
+  test("a preview pins the times inside a list of entries", async () => {
+    const entry = { type: "nap", minutes_ago: 90, ended_minutes_ago: 30 };
+    const args = ["entry", "log", "--input", JSON.stringify({ entries: [entry] })];
+    const { out, code } = await babia("node", args);
+    expect(code).toBe(4);
+    const [{ input }] = JSON.parse(out).changes;
+    const [nap] = input.entries;
+    expect(Object.keys(nap).sort()).toEqual(["at", "ended_at", "type"]);
+    expect(Date.parse(nap.ended_at) - Date.parse(nap.at)).toBe(60 * 60_000);
   });
 });
