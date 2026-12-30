@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+import guide from "../SKILL.md" with { type: "text" };
+import pkg from "../package.json";
+import { confirming, type Globals, pinTimes, readCommand, readFlags } from "./args.ts";
+import { findToken, forgetToken, saveToken } from "./auth.ts";
+import { callTool, type ToolAnswer, useProxy } from "./client.ts";
+import { type Command, COMMANDS, findCommand } from "./commands.ts";
+import { CliError, EXIT, usage } from "./errors.ts";
+import { commandHelp, EXTRA_COMMANDS, mainHelp } from "./help.ts";
+import { problems } from "./validate.ts";
+
+const BATCH = 20;
+/** One wait for the minute limit is a minute. A day's quota is not waited for. */
+const LONGEST_WAIT_SECONDS = 120;
+const WAITS = 3;
+
+/** JSON for a program, text for a person at a terminal. */
+let asJson = !process.stdout.isTTY;
+
+function print(json: unknown, text: string): void {
+  process.stdout.write(`${asJson ? JSON.stringify(json, null, 2) : text}\n`);
+}
+
+/** No message may show a key, also not one that was typed in the wrong place. */
+function hideKeys(text: string): string {
+  return text.replace(/babia_[A-Za-z]{12,}/g, "[API key]");
+}
+
+async function readStdin(hint: string): Promise<string> {
+  if (process.stdin.isTTY) throw usage("There is nothing on stdin.", hint);
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readInput(value: string): Promise<Record<string, unknown>> {
+  const text = value === "-" ? await readStdin("Pipe a JSON object to --input -.") : value;
+  let input: unknown;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    throw usage("--input is not valid JSON.", 'Send one object, for example {"baby":"Ada"}.');
+  }
+  if (!isObject(input))
+    throw usage("--input is not a JSON object.", 'Send one object, for example {"baby":"Ada"}.');
+  return input;
+}
+
+interface Line {
+  line: number;
+  entry: Record<string, unknown>;
+}
+
+/** The entries of `entry log --stdin`. One wrong line refuses them all. */
+async function readLines(command: Command): Promise<Line[]> {
+  const text = await readStdin("Pipe JSONL to entry log --stdin, one entry on each line.");
+  const schema = command.tool.inputSchema.properties?.entries?.items;
+  if (!schema) throw new Error("the tool list has no schema for an entry");
+  const lines: Line[] = [];
+  const wrong: { line: number; problems: string[] }[] = [];
+  for (const [index, raw] of text.split("\n").entries()) {
+    if (!raw.trim()) continue;
+    const line = index + 1;
+    let entry: unknown;
+    try {
+      entry = JSON.parse(raw);
+    } catch {
+      wrong.push({ line, problems: ["This line is not valid JSON."] });
+      continue;
+    }
+    const found = problems(schema, entry);
+    if (found.length) wrong.push({ line, problems: found });
+    else lines.push({ line, entry: entry as Record<string, unknown> });
+  }
+  if (wrong.length)
+    throw usage(
+      `Nothing was sent. Wrong lines: ${wrong.map(({ line }) => line).join(", ")}.`,
+      "Correct those lines and send them all again. `babia schema entry log` has the fields.",
+      { lines: wrong },
+    );
+  if (!lines.length) throw usage("There are no entries on stdin.", "Send one entry on each line.");
+  return lines;
+}
+
+interface Change {
+  input: Record<string, unknown>;
+  destructive: boolean;
+}
+
+function preview(command: Command, changes: Change[], globals: Globals): void {
+  const confirm = confirming(command, changes[0]?.input ?? {}, globals);
+  const again = globals.stdin ? " Send the same lines on stdin again." : "";
+  print(
+    {
+      ok: globals.dryRun,
+      ...(globals.dryRun ? { dryRun: true } : { confirmationRequired: true }),
+      command: command.name,
+      changes,
+      confirm,
+      message: `Nothing was sent. To save the change, run the command in \`confirm\`.${again}`,
+    },
+    `Nothing was sent. This would be saved with ${command.name}:\n${changes
+      .map(({ input }) => JSON.stringify(input, null, 2))
+      .join("\n")}\n\nTo save it, run:\n  ${confirm}${again && `\n${again.trim()}`}`,
+  );
+  if (!globals.dryRun) process.exitCode = EXIT.confirm;
+}
+
+/** Save the entries in batches of 20. Each batch is all or nothing, but the whole import is not. */
+async function saveLines(command: Command, lines: Line[], token: string): Promise<void> {
+  const saved: unknown[] = [];
+  const texts: string[] = [];
+  for (let start = 0; start < lines.length; start += BATCH) {
+    const batch = lines.slice(start, start + BATCH);
+    const input = { entries: batch.map(({ entry }) => entry) };
+    let answer: ToolAnswer | undefined;
+    for (let waits = 0; !answer; waits++) {
+      try {
+        answer = await callTool(command.tool.name, input, { token, readOnly: false });
+      } catch (error) {
+        if (!(error instanceof CliError)) throw error;
+        const seconds = Number(error.details.retryAfter);
+        // The limit refuses a call before Babia reads it, so it is safe to send again.
+        if (error.code === "rate_limited" && waits < WAITS && seconds <= LONGEST_WAIT_SECONDS) {
+          await new Promise((done) => setTimeout(done, seconds * 1000));
+          continue;
+        }
+        throw new CliError(error.exitCode, error.code, error.message, error.remediation, {
+          ...error.details,
+          savedLines: lines.slice(0, start).map(({ line }) => line),
+          savedEntries: saved,
+          failedLines: batch.map(({ line }) => line),
+          notSentLines: lines.slice(start + BATCH).map(({ line }) => line),
+        });
+      }
+    }
+    const { entries } = (answer.data ?? {}) as { entries?: unknown[] };
+    saved.push(...(entries ?? []));
+    texts.push(answer.text);
+  }
+  print(
+    { ok: true, command: command.name, data: { entries: saved }, text: texts.join("\n") },
+    texts.join("\n"),
+  );
+}
+
+async function run(command: Command, args: string[]): Promise<void> {
+  const { globals, fields } = readCommand(command, args);
+  if (globals.json) asJson = true;
+  if (globals.help) return void process.stdout.write(`${commandHelp(command)}\n`);
+  const { tool } = command;
+  if (globals.stdin && tool.name !== "log_entries")
+    throw usage("Only entry log reads --stdin.", "Use the flags, or --input -.");
+  if (globals.input !== undefined && (globals.stdin || Object.keys(fields).length))
+    throw usage("--input is the whole input.", "Use --input, --stdin, or the flags, not two.");
+
+  if (globals.stdin) {
+    const lines = await readLines(command);
+    if (globals.dryRun || !globals.confirm) {
+      const changes: Change[] = [];
+      for (let start = 0; start < lines.length; start += BATCH)
+        changes.push({
+          input: { entries: lines.slice(start, start + BATCH).map(({ entry }) => entry) },
+          destructive: tool.destructive,
+        });
+      return preview(command, changes, globals);
+    }
+    const { token } = await findToken(globals.tokenFile);
+    return saveLines(command, lines, token);
+  }
+
+  const input = globals.input === undefined ? fields : await readInput(globals.input);
+  const wrong = problems(tool.inputSchema, input);
+  if (wrong.length)
+    throw usage(
+      `Nothing was sent. ${wrong.join(" ")}`,
+      tool.name === "log_entries"
+        ? "Send the entries as JSONL with --stdin."
+        : `Run \`babia ${command.name} --help\` for its input.`,
+      { problems: wrong },
+    );
+  if (!tool.readOnly && (globals.dryRun || !globals.confirm))
+    return preview(command, [{ input: pinTimes(input), destructive: tool.destructive }], globals);
+  const { token } = await findToken(globals.tokenFile);
+  const answer = await callTool(tool.name, input, { token, readOnly: tool.readOnly });
+  print({ ok: true, command: command.name, ...answer }, answer.text);
+}
+
+async function auth(verb: string, args: string[]): Promise<void> {
+  const { globals } = readFlags(args, [], `auth ${verb}`);
+  if (globals.json) asJson = true;
+  if (globals.help) return void process.stdout.write(`${mainHelp()}\n`);
+  if (verb === "login") {
+    const token = (await readStdin("Pipe the key: `pbpaste | babia auth login`.")).trim();
+    if (!token) throw usage("There is no key on stdin.", "Pipe the key to `babia auth login`.");
+    await saveToken(token);
+    print({ ok: true, saved: true }, "The key is in the keychain.");
+  } else if (verb === "logout") {
+    const removed = await forgetToken();
+    print({ ok: true, removed }, removed ? "The key is gone." : "There was no key.");
+  } else {
+    const { token, source } = await findToken(globals.tokenFile);
+    await callTool("list_babies", {}, { token, readOnly: true });
+    print({ ok: true, source }, `Babia accepts the key from ${source}.`);
+  }
+}
+
+function schema(words: string[]): void {
+  asJson = true;
+  const [flag] = words.filter((word) => word.startsWith("-") && word !== "--json");
+  if (flag) throw usage(`schema has no flag ${flag}.`, "Run `babia schema nursing log`.");
+  const name = words.filter((word) => word !== "--json").join(" ");
+  if (!name) {
+    const commands = Object.keys(COMMANDS).map((each) => {
+      const { tool } = findCommand(each)!;
+      const { readOnly, destructive, description } = tool;
+      return { command: each, tool: tool.name, readOnly, destructive, description };
+    });
+    return print({ version: pkg.version, commands }, "");
+  }
+  const command = findCommand(name);
+  if (!command) throw unknown(name);
+  print({ command: name, ...command.tool, name: undefined, tool: command.tool.name }, "");
+}
+
+function unknown(name: string): CliError {
+  return usage(`There is no command "${name}".`, "Run `babia --help` for the commands.");
+}
+
+async function main(argv: string[]): Promise<void> {
+  if (argv.includes("--json")) asJson = true;
+  const [first = "--help", second = "", ...rest] = argv;
+  if (["--help", "-h", "help"].includes(first)) return void process.stdout.write(`${mainHelp()}\n`);
+  if (["--version", "-v"].includes(first)) return void process.stdout.write(`${pkg.version}\n`);
+  if (first === "agent" && !second) return void process.stdout.write(guide);
+  if (first === "schema") return schema(argv.slice(1));
+  useProxy();
+  const name = `${first} ${second}`.trim();
+  if (first === "auth" && Object.hasOwn(EXTRA_COMMANDS, name)) return auth(second, rest);
+  const command = findCommand(name);
+  if (!command) throw unknown(name);
+  return run(command, rest);
+}
+
+/** A reader that stops early, such as `head`, is not a fault. */
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
+
+try {
+  await main(process.argv.slice(2));
+} catch (thrown) {
+  const error =
+    thrown instanceof CliError
+      ? thrown
+      : new CliError(
+          EXIT.unexpected,
+          "unexpected",
+          thrown instanceof Error ? thrown.message : String(thrown),
+          "This is a fault in the CLI. Report it at https://github.com/shinypebble/babia-cli/issues.",
+        );
+  const { code, message, remediation, details, exitCode } = error;
+  const body = { ok: false, error: { code, message, remediation, exitCode, ...details } };
+  process.stderr.write(
+    `${hideKeys(asJson ? JSON.stringify(body, null, 2) : `${message}\n${remediation}`)}\n`,
+  );
+  process.exitCode = exitCode;
+}

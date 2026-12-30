@@ -1,0 +1,77 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { readCommand } from "../src/args.ts";
+import { COMMANDS, findCommand, flagsOf, GLOBAL_FLAGS, TOOLS } from "../src/commands.ts";
+import { commandHelp, mainHelp } from "../src/help.ts";
+import { problems } from "../src/validate.ts";
+
+test("every tool has one command", () => {
+  expect(
+    Object.values(COMMANDS)
+      .map(({ tool }) => tool)
+      .sort(),
+  ).toEqual(TOOLS.map(({ name }) => name).sort());
+});
+
+test("no flag of a tool hides a flag of the CLI, or another of its own", () => {
+  for (const tool of TOOLS) {
+    const flags = flagsOf(tool).map(({ flag }) => flag);
+    expect(new Set(flags).size).toBe(flags.length);
+    for (const flag of flags) expect(Object.hasOwn(GLOBAL_FLAGS, flag)).toBe(false);
+  }
+});
+
+test("every command has help", () => {
+  for (const name of Object.keys(COMMANDS)) {
+    expect(mainHelp()).toContain(name);
+    expect(commandHelp(findCommand(name)!)).toContain(findCommand(name)!.tool.description);
+  }
+});
+
+/** The `babia` commands that a document shows, without their stdin. */
+function shown(text: string): string[][] {
+  const real = text.replaceAll("<id>", "00000000-0000-4000-8000-000000000000");
+  return [...real.matchAll(/^babia (\w+) (\w+)(.*)$/gm)].map(([, noun, verb, rest = ""]) => {
+    const command = rest.replace(/\s<.*$/, "");
+    const words = command.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
+    return [`${noun} ${verb}`, ...words.map((word) => word.replace(/^(['"])(.*)\1$/, "$2"))];
+  });
+}
+
+test("the commands in the documents are real", () => {
+  const texts = ["SKILL.md", "README.md"].map((file) =>
+    readFileSync(join(import.meta.dir, "..", file), "utf8"),
+  );
+  const commands = [
+    ...texts.flatMap(shown),
+    ...Object.keys(COMMANDS).flatMap((name) =>
+      shown(commandHelp(findCommand(name)!).replace(/^ +babia/gm, "babia")).slice(1),
+    ),
+  ];
+  expect(commands.length).toBeGreaterThan(15);
+  for (const [name = "", ...args] of commands) {
+    const command = findCommand(name);
+    if (!command) throw new Error(`"${name}" is not a command`);
+    const { globals, fields } = readCommand(command, args);
+    if (globals.stdin) continue;
+    const input = globals.input === undefined ? fields : JSON.parse(globals.input);
+    expect([name, problems(command.tool.inputSchema, input)]).toEqual([name, []]);
+  }
+  const entry = findCommand("entry log")!.tool.inputSchema.properties!.entries!.items!;
+  const lines = [...texts, commandHelp(findCommand("entry log")!)].flatMap(
+    (text) => text.match(/\{"type":[^\n']*\}/g) ?? [],
+  );
+  expect(lines.length).toBeGreaterThan(2);
+  for (const line of lines) expect([line, problems(entry, JSON.parse(line))]).toEqual([line, []]);
+});
+
+test("a wrong field is named in plain words", () => {
+  const { inputSchema } = findCommand("food log")!.tool;
+  expect(problems(inputSchema, { foods: [{ food: "avocado" }] })).toContain(
+    "foods.0.food: This is not a known field.",
+  );
+  expect(problems(findCommand("nursing log")!.tool.inputSchema, { at: "3 pm" })).toEqual([
+    "at: This is not a time with a UTC offset, such as 2026-01-05T15:00:00-06:00.",
+  ]);
+});

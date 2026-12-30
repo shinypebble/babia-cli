@@ -1,0 +1,98 @@
+---
+name: babia-cli
+description: Log and read a family's baby care in Babia from a shell with the `babia` command - nursing feeds, bottles, diapers, naps, medicine, solid foods, weights, and notes. Use it when a parent asks to log or look up something in Babia and the Babia connector has no tool for it, or for a script, a report, or an import.
+---
+
+# Babia from the command line
+
+`babia` changes the log that both parents see on their phones. Log only what
+the parent said. Never guess minutes, amounts, or times.
+
+## Run it
+
+Run it with no install: `npx --yes babia <command>`, or `bunx babia <command>`.
+It needs Node 22 or later, or Bun. The commands below leave out `npx --yes`.
+
+## The key
+
+The CLI reads the parent's API key from `BABIA_TOKEN`, then from the file in
+`--token-file`. The parent makes the key in the Babia app, under Settings,
+Account, API keys.
+
+- Keep the key in your secure storage for secrets, if you have one. The host is
+  `api.babia.app`.
+- Never print the key, repeat it in the chat, or put it in a command line, a
+  note, or a log.
+- `babia auth status` tells you if the key works.
+
+## Log a nursing feed
+
+```sh
+babia nursing log --left-minutes 10 --right-minutes 5 --confirm
+```
+
+- Every flag is optional, but `--baby` is needed if the family has two or more
+  babies. `babia baby list` has the names and the time zone.
+- With no time, the feed ended now.
+- `--at` and `--minutes-ago` say when the feed started, not when it ended. "She
+  nursed at 3 pm for 20 minutes" is `--at 2026-01-05T15:00:00-06:00`, with the
+  UTC offset of the family's time zone.
+- If the parent gives one total and no sides, do not split it. Put their words
+  in `--text`, for example `--text "20 minutes"`, and add `--last-side left` if
+  they said where the feed ended.
+- If a nursing timer runs in the app, this finishes that feed.
+- Milk from a bottle, breast milk too, is `babia bottle log`.
+
+## Other commands
+
+`babia --help` lists every command, and `babia <command> --help` lists its
+flags. A list, such as the foods of a meal, needs `--input` with JSON.
+
+```sh
+babia entry list --hours 24
+babia bottle log --amount 3 --unit oz --minutes-ago 20 --confirm
+babia food log --input '{"foods":[{"name":"avocado"}]}' --confirm
+babia entry edit --entry-id <id> --left-minutes 12 --confirm
+babia entry delete --entry-id <id> --confirm
+```
+
+## Many entries at once
+
+`babia entry log --stdin` reads JSONL, one entry on each line. `babia schema
+entry log` has the fields.
+
+```sh
+babia entry log --stdin --confirm <<'JSONL'
+{"type":"bottle","amount":3,"unit":"oz","at":"2026-01-05T09:10:00-06:00","idempotency_key":"daycare-2026-01-05-1"}
+{"type":"nursing","left_minutes":10,"at":"2026-01-05T12:00:00-06:00","idempotency_key":"daycare-2026-01-05-2"}
+JSONL
+```
+
+- Use `at`, not `minutes_ago`, and give each entry its own `idempotency_key`.
+  Then you can send the same lines again, and nothing is saved twice.
+- It saves 20 entries at a time. If a later batch fails, the error has
+  `savedLines`, `failedLines`, and `notSentLines`.
+
+## Confirm
+
+A write without `--confirm` sends nothing. It prints the change with the exact
+command that saves it, and exits with 4. If the parent already told you exactly
+what to log, use `--confirm` at once. If you read the entries from a report, or
+if you edit or delete something, show the parent the change first.
+
+After a write, tell the parent what was saved, in the words of `text`. If a
+message names a tool such as `edit_entry`, `babia schema` has the command for
+it.
+
+## When it fails
+
+Answers are JSON on stdout. Errors are JSON on stderr, with a `remediation`.
+
+| Exit code | Meaning                         | What to do                                             |
+| --------- | ------------------------------- | ------------------------------------------------------ |
+| 2         | Wrong command, flag, or input   | Correct it. Nothing was sent.                          |
+| 3         | No key, or Babia refused it     | Ask the parent for a new key.                          |
+| 4         | A write without `--confirm`     | Run the command in `confirm`.                          |
+| 5         | Babia refused the change        | Read `message`, and ask the parent if you need to.     |
+| 6         | Too many calls with this key    | Wait for `retryAfter` seconds.                         |
+| 7         | No answer. A write may be saved | Look with `babia entry list` before you send it again. |

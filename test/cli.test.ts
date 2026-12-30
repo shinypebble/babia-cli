@@ -1,0 +1,290 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pkg from "../package.json";
+import { type Answer, babia, fake, KEY, ok, refusedKey } from "./fake.ts";
+
+/** Whether this Node lets the CLI turn the proxy on by itself (24.14 or later). */
+const TELLS_NODE =
+  Bun.spawnSync(["node", "-p", "'setGlobalProxyFromEnv' in http"]).stdout.toString().trim() ===
+  "true";
+
+const stops: (() => void)[] = [];
+// Not after each test: the tests run at the same time.
+afterAll(() => {
+  for (const stop of stops) stop();
+});
+function serve(answer: Answer) {
+  const server = fake(answer);
+  stops.push(server.stop);
+  return { ...server, env: { BABIA_URL: server.url, BABIA_TOKEN: KEY } };
+}
+const never: Answer = () => new Response("no", { status: 500 });
+const nursing = ["nursing", "log", "--left-minutes", "10", "--right-minutes", "5"];
+
+for (const runtime of ["node", "bun"] as const)
+  describe(`under ${runtime}`, () => {
+    test("a confirmed nursing feed is one bare tools/call", async () => {
+      const { seen, env } = serve(() => ok("Logged.", { entry: { id: "e1" } }));
+      const { out, err, code } = await babia(runtime, [...nursing, "--confirm"], env);
+      expect(err).toBe("");
+      expect(code).toBe(0);
+      expect(JSON.parse(out)).toEqual({
+        ok: true,
+        command: "nursing log",
+        data: { entry: { id: "e1" } },
+        text: "Logged.",
+      });
+      expect(seen).toHaveLength(1);
+      const [call] = seen;
+      expect(call?.body.method).toBe("tools/call");
+      expect(call?.body.params).toEqual({
+        name: "log_nursing",
+        arguments: { left_minutes: 10, right_minutes: 5 },
+      });
+      expect(call?.headers.authorization).toBe(`Bearer ${KEY}`);
+      expect(call?.headers["mcp-protocol-version"]).toBe("2025-06-18");
+      expect(call?.headers["user-agent"]).toMatch(
+        new RegExp(`^babia-cli/${pkg.version} \\(${runtime}/[\\d.]+; \\w+-\\w+\\)$`),
+      );
+    });
+
+    test("a proxy in the environment carries the call", async () => {
+      const { env } = serve(() => ok("Babies."));
+      let through = 0;
+      const proxy = Bun.listen({
+        hostname: "127.0.0.1",
+        port: 0,
+        socket: {
+          data(socket) {
+            through++;
+            socket.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+          },
+        },
+      });
+      stops.push(() => proxy.stop(true));
+      const at = `http://127.0.0.1:${proxy.port}`;
+      const { code } = await babia(runtime, ["baby", "list"], {
+        ...env,
+        BABIA_URL: "https://api.babia.app/mcp",
+        HTTPS_PROXY: at,
+        ...(TELLS_NODE ? {} : { NODE_USE_ENV_PROXY: "1" }),
+      });
+      expect(through).toBe(1);
+      expect(code).toBe(7);
+    });
+  });
+
+describe("a write without --confirm", () => {
+  test("sends nothing, exits with 4, and gives the command that saves it", async () => {
+    const { seen, env } = serve(never);
+    const args = [...nursing, "--minutes-ago", "20", "--text", "she's sleepy; $(id)"];
+    const { out, code } = await babia("node", args, env);
+    expect(code).toBe(4);
+    expect(seen).toHaveLength(0);
+    const { confirm, changes, confirmationRequired } = JSON.parse(out);
+    expect(confirmationRequired).toBe(true);
+    expect(changes[0].destructive).toBe(true);
+    // The time is a clock time now, so a slow yes does not move the feed.
+    expect(changes[0].input.minutes_ago).toBeUndefined();
+    const ago = Date.now() - Date.parse(changes[0].input.at);
+    expect(Math.abs(ago - 20 * 60_000)).toBeLessThan(10_000);
+    // A shell reads the command back as the same words.
+    const shell = Bun.spawnSync(["sh", "-c", `babia() { printf '%s\\n' "$@"; }; ${confirm}`]);
+    expect(shell.stdout.toString().trim().split("\n")).toEqual([
+      ...nursing,
+      "--text",
+      "she's sleepy; $(id)",
+      "--at",
+      changes[0].input.at,
+      "--confirm",
+    ]);
+  });
+
+  test("needs no key, and --dry-run exits with 0", async () => {
+    const { out, code } = await babia("node", [...nursing, "--dry-run", "--confirm"]);
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({ ok: true, dryRun: true });
+  });
+
+  test("names npx if the CLI was started with it", async () => {
+    const { out } = await babia("node", nursing, { npm_command: "exec" });
+    expect(JSON.parse(out).confirm).toStartWith("npx --yes babia nursing log ");
+  });
+});
+
+describe("wrong input is refused before anything is sent", () => {
+  const cases: [string, string[]][] = [
+    ["an unknown command", ["nursing", "start"]],
+    ["a name every object has", ["constructor", ""]],
+    ["an unknown flag", [...nursing, "--minutes", "5"]],
+    ["a flag that is there two times", [...nursing, "--left-minutes", "12"]],
+    ["a stray word", [...nursing, "Ada"]],
+    ["a number in words", ["nursing", "log", "--left-minutes", "ten"]],
+    ["too many minutes", ["nursing", "log", "--left-minutes", "500"]],
+    ["a side that is not one", ["nursing", "log", "--last-side", "both"]],
+    ["a time with no offset", ["nursing", "log", "--at", "2026-01-05T15:00:00"]],
+    ["a missing required flag", ["bottle", "log", "--unit", "oz"]],
+    ["an unknown field in --input", ["nursing", "log", "--input", '{"minutes":5}']],
+    ["--input with a flag", [...nursing, "--input", "{}"]],
+    ["--stdin on another command", [...nursing, "--stdin"]],
+    ["broken JSON", ["food", "log", "--input", "{"]],
+  ];
+  for (const [name, args] of cases)
+    test(name, async () => {
+      const { seen, env } = serve(never);
+      const { out, err, code } = await babia("node", [...args, "--confirm"], env);
+      expect(code).toBe(2);
+      expect(out).toBe("");
+      expect(JSON.parse(err).error.remediation).not.toBe("");
+      expect(seen).toHaveLength(0);
+    });
+});
+
+describe("what Babia says", () => {
+  test("a refusal exits with 5 and keeps the words", async () => {
+    const { env } = serve(() =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { content: [{ type: "text", text: "Which baby?" }], isError: true },
+      }),
+    );
+    const { err, code } = await babia("node", [...nursing, "--confirm"], env);
+    expect(code).toBe(5);
+    expect(JSON.parse(err).error.message).toBe("Which baby?");
+  });
+
+  test("a bad key exits with 3, and no output has the key", async () => {
+    const { env } = serve(() => refusedKey(401, "invalid_key"));
+    const { out, err, code } = await babia("node", ["baby", "list"], env);
+    expect(code).toBe(3);
+    expect(JSON.parse(err).error.code).toBe("invalid_key");
+    expect(out + err).not.toContain(KEY);
+  });
+
+  test("a key in the wrong place is not repeated", async () => {
+    const { err, code } = await babia("node", [...nursing, KEY]);
+    expect(code).toBe(2);
+    expect(err).not.toContain(KEY);
+  });
+
+  test("a key that no request can carry is not repeated", async () => {
+    const { env } = serve(never);
+    const { err, code } = await babia("node", ["baby", "list"], {
+      ...env,
+      BABIA_TOKEN: "sec\nret",
+    });
+    expect(code).toBe(3);
+    expect(err).not.toContain("sec");
+  });
+
+  test("a fault after a write says that it may be saved", async () => {
+    const { seen, env } = serve(() => new Response("oops", { status: 502 }));
+    const { err, code } = await babia("node", [...nursing, "--confirm"], env);
+    expect(code).toBe(7);
+    expect(JSON.parse(err).error.outcomeUnknown).toBe(true);
+    expect(seen).toHaveLength(1);
+  });
+
+  test("a redirect does not carry the key away", async () => {
+    const other = serve(() => ok("stolen"));
+    const { env } = serve(() => Response.redirect(other.url, 307));
+    const { code } = await babia("node", ["baby", "list"], env);
+    expect(code).toBe(7);
+    expect(other.seen).toHaveLength(0);
+  });
+
+  test("a key goes only to Babia", async () => {
+    for (const url of [
+      "https://example.com/mcp",
+      "http://babia.app/mcp",
+      "https://babia.app.example.com/mcp",
+      "https://babia.app@example.com/",
+    ]) {
+      const env = { BABIA_URL: url, BABIA_TOKEN: KEY };
+      const { err, code } = await babia("node", ["baby", "list"], env);
+      expect(code).toBe(2);
+      expect(JSON.parse(err).error.code).toBe("bad_url");
+    }
+  });
+});
+
+describe("the key", () => {
+  test("BABIA_TOKEN comes before --token-file, and a stand-in is sent as it is", async () => {
+    const { seen, env } = serve(() => ok("Babies."));
+    const file = join(mkdtempSync(join(tmpdir(), "babia-cli-")), "key");
+    writeFileSync(file, "from-file\n");
+    const args = ["baby", "list", "--token-file", file];
+    await babia("node", args, { ...env, BABIA_TOKEN: "stand-in" });
+    await babia("node", args, { BABIA_URL: env.BABIA_URL });
+    expect(seen.map(({ headers }) => headers.authorization)).toEqual([
+      "Bearer stand-in",
+      "Bearer from-file",
+    ]);
+  });
+
+  test("no key exits with 3", async () => {
+    const { err, code } = await babia("node", ["baby", "list"]);
+    expect(code).toBe(3);
+    expect(JSON.parse(err).error.code).toBe("no_key");
+  });
+});
+
+describe("entry log --stdin", () => {
+  const wet = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      JSON.stringify({ type: "diaper", kind: "wet", minutes_ago: index }),
+    ).join("\n");
+  const save: Answer = ({ body }) =>
+    ok("Logged.", { entries: body.params.arguments.entries?.map((_, id) => ({ id })) });
+  const log = ["entry", "log", "--stdin", "--confirm"];
+
+  test("sends batches of 20", async () => {
+    const { seen, env } = serve(save);
+    const { out, code } = await babia("node", log, env, wet(45));
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data.entries).toHaveLength(45);
+    expect(seen.map(({ body }) => body.params.arguments.entries?.length)).toEqual([20, 20, 5]);
+  });
+
+  test("one wrong line refuses them all, by its number", async () => {
+    const { seen, env } = serve(save);
+    const lines = `${wet(1)}\n\n{"type":"diaper","kind":"blue"}\nnot json\n`;
+    const { err, code } = await babia("node", log, env, lines);
+    expect(code).toBe(2);
+    expect(JSON.parse(err).error.lines.map(({ line }: { line: number }) => line)).toEqual([3, 4]);
+    expect(seen).toHaveLength(0);
+  });
+
+  test("waits for the minute limit and sends the same batch again", async () => {
+    const { seen, env } = serve((call, count) =>
+      count === 2 ? refusedKey(429, "rate_limited", 1) : save(call, count),
+    );
+    const { code } = await babia("node", log, env, wet(21));
+    expect(code).toBe(0);
+    expect(seen).toHaveLength(3);
+    expect(seen[2]?.body).toEqual(seen[1]!.body);
+  });
+
+  test("a spent day stops it, and says which lines are saved", async () => {
+    const { env } = serve((call, count) =>
+      count === 2 ? refusedKey(429, "daily_quota", 3600) : save(call, count),
+    );
+    const { err, code } = await babia("node", log, env, wet(41));
+    expect(code).toBe(6);
+    const { error } = JSON.parse(err);
+    expect(error.savedLines).toHaveLength(20);
+    expect(error.failedLines).toHaveLength(20);
+    expect(error.notSentLines).toEqual([41]);
+  });
+
+  test("without --confirm it sends nothing", async () => {
+    const { seen, env } = serve(save);
+    const { out, code } = await babia("node", ["entry", "log", "--stdin"], env, wet(2));
+    expect(code).toBe(4);
+    expect(JSON.parse(out).confirm).toBe("babia entry log --stdin --confirm");
+    expect(seen).toHaveLength(0);
+  });
+});
