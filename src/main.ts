@@ -80,7 +80,9 @@ const SINGLE: Record<string, string> = {
 
 /**
  * The fields that this type of entry needs. The schema of `log_entries` does
- * not say, and a refusal in a later batch would leave half an import.
+ * not say, and a refusal in a later batch would leave half an import. This
+ * reads only what the tool list says. Babia's other rules stay in Babia, and
+ * its refusal names the lines that are saved.
  */
 function missing(entry: unknown): string[] {
   if (!isObject(entry) || !Object.hasOwn(SINGLE, String(entry.type))) return [];

@@ -53,7 +53,7 @@ export function readFlags(args: string[], flags: Flag[], command: string) {
     const value = values[flag];
     if (!kind || value === undefined) continue;
     if (kind === "number") {
-      if (!/^-?\d+(\.\d+)?(e-?\d+)?$/.test(value as string))
+      if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/.test(value as string))
         throw usage(`--${flag} needs a number.`, "Write it in digits, for example 10 or 3.5.");
       fields[field] = Number(value);
     } else fields[field] = value;
@@ -123,6 +123,9 @@ export function pinTimes(
   return pinned;
 }
 
+/** The most that Babia takes, a week. A minute less matters little in an entry that old. */
+const MOST_MINUTES_AGO = 10_080;
+
 /**
  * An entry of an import that began `minutes` ago, so that a wait for the call
  * limit does not move it. It adds minutes and names no clock time, because this
@@ -133,7 +136,8 @@ export function waited(entry: Record<string, unknown>, minutes: number): Record<
   if (minutes === 0 || entry.idempotency_key !== undefined) return entry;
   const moved = { ...entry };
   for (const ago of ["minutes_ago", "ended_minutes_ago"])
-    if (typeof moved[ago] === "number") moved[ago] = (moved[ago] as number) + minutes;
+    if (typeof moved[ago] === "number")
+      moved[ago] = Math.min((moved[ago] as number) + minutes, MOST_MINUTES_AGO);
   if (moved.at === undefined && moved.minutes_ago === undefined && moved.type !== "nursing")
     moved.minutes_ago = minutes;
   return moved;

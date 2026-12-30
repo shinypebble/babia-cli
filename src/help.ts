@@ -64,9 +64,9 @@ A write needs --confirm. Without it, the CLI prints the change and exits with 4.
 ${EXITS}`;
 }
 
-function flagRow({ flag, kind, required, schema }: Flag): [string, string] {
+function flagRow({ field, flag, kind, required, schema }: Flag): [string, string] {
   const values = schema.enum ? ` One of: ${schema.enum.join(", ")}.` : "";
-  const name = kind === null ? `(--input only) ${flag}` : `--${flag}`;
+  const name = kind === null ? `(--input only) ${field}` : `--${flag}`;
   const type = kind === null || kind === "boolean" ? "" : ` <${kind}>`;
   return [`${name}${type}`, `${required ? "Required. " : ""}${schema.description ?? ""}${values}`];
 }

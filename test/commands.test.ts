@@ -22,6 +22,16 @@ test("no flag of a tool hides a flag of the CLI, or another of its own", () => {
   }
 });
 
+test("a number that a confirm command prints can be read back", () => {
+  const command = findCommand("bottle log")!;
+  for (const amount of [3.5, 1e21, 1e-7])
+    expect(readCommand(command, ["--amount", String(amount)]).fields).toEqual({ amount });
+});
+
+test("help names a field for --input as JSON does", () => {
+  expect(commandHelp(findCommand("household update")!)).toContain("(--input only) ozPresets");
+});
+
 test("every command has help", () => {
   for (const name of Object.keys(COMMANDS)) {
     expect(mainHelp()).toContain(name);
@@ -87,6 +97,7 @@ test("a wait moves no entry, and an entry with a key stays as it is", () => {
     kind: "wet",
     minutes_ago: 2,
   });
+  expect(waited({ type: "diaper", minutes_ago: 10_080 }, 2).minutes_ago).toBe(10_080);
   const at = { type: "diaper", kind: "wet", at: "2026-01-05T15:00:00-06:00" };
   const keyed = { type: "diaper", kind: "wet", minutes_ago: 5, idempotency_key: "k" };
   for (const same of [at, keyed, { type: "nursing", left_minutes: 5 }])

@@ -122,6 +122,8 @@ describe("wrong input is refused before anything is sent", () => {
     ["a flag that is there two times", [...nursing, "--left-minutes", "12"]],
     ["a stray word", [...nursing, "Ada"]],
     ["a number in words", ["nursing", "log", "--left-minutes", "ten"]],
+    ["a number with no end", ["bottle", "log", "--amount", "1e999"]],
+    ["a number with no end in --input", ["bottle", "log", "--input", '{"amount":1e999}']],
     ["too many minutes", ["nursing", "log", "--left-minutes", "500"]],
     ["a side that is not one", ["nursing", "log", "--last-side", "both"]],
     ["a time with no offset", ["nursing", "log", "--at", "2026-01-05T15:00:00"]],
@@ -213,6 +215,7 @@ describe("what Babia says", () => {
       { jsonrpc: "2.0", id: 2, result: { content } },
       { result: {} },
       { jsonrpc: "2.0", id: 1, result: {} },
+      { id: 1, error: {} },
       { jsonrpc: "2.0", id: 1, error: { code: -32603, message: "Internal error" } },
     ]) {
       const { env } = serve(() => Response.json(body));

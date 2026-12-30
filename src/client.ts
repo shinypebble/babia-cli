@@ -73,7 +73,11 @@ function ours(text: string): RpcMessage | null {
     // Not JSON: a page from something between here and Babia.
     return null;
   }
-  if (message?.error) return message.id === REQUEST_ID || message.id === null ? message : null;
+  if (message?.error) {
+    const said =
+      typeof message.error.code === "number" && typeof message.error.message === "string";
+    return said && (message.id === REQUEST_ID || message.id === null) ? message : null;
+  }
   return message?.id === REQUEST_ID && Array.isArray(message.result?.content) ? message : null;
 }
 

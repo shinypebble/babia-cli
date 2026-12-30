@@ -10,6 +10,13 @@ const PLAIN: Record<string, string> = {
 
 /** What is wrong with `input`, in short lines; empty if nothing is. */
 export function problems(schema: Schema, input: unknown): string[] {
+  // 1e999 reads as Infinity, and would go out as null.
+  let endless = false;
+  JSON.stringify(input, (_, value: unknown) => {
+    if (typeof value === "number" && !Number.isFinite(value)) endless = true;
+    return value;
+  });
+  if (endless) return ["A number is too large."];
   const { valid, errors } = new Validator(schema as object, "2020-12", false).validate(input);
   if (valid) return [];
   // A parent object repeats what its field says, so keep the deepest places.
