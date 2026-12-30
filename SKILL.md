@@ -41,9 +41,11 @@ babia nursing log --left-minutes 10 --right-minutes 5 --confirm
 - If the parent gives one total and no sides, do not split it. Put their words
   in `--text`, for example `--text "20 minutes"`, and add `--last-side left` if
   they said where the feed ended.
-- If a nursing timer runs in the app, a feed that ended now finishes it. An
-  earlier feed is its own entry, and the timer runs on. Read `text` in the
-  answer to see which one Babia saved.
+- If a nursing timer runs in the app, a feed that reaches into its time
+  finishes it. So does a feed with no minutes that began up to 10 minutes
+  before it. For an earlier feed, look with `babia entry list` first. If a
+  timer runs, ask the parent for the minutes, so that Babia saves the feed as
+  its own entry.
 - Milk from a bottle, breast milk too, is `babia bottle log`.
 
 ## Other commands
@@ -104,7 +106,7 @@ a terminal, both are plain text: add `--json` to get JSON there.
 | Exit code | Meaning                         | What to do                                             |
 | --------- | ------------------------------- | ------------------------------------------------------ |
 | 2         | Wrong command, flag, or input   | Correct it. Nothing was sent.                          |
-| 3         | No key, or Babia refused it     | Ask the parent for a new key.                          |
+| 3         | No key, or Babia refused it     | Ask the parent to put a new key in the secure storage. |
 | 4         | A write without `--confirm`     | See "Confirm" above.                                   |
 | 5         | Babia refused the change        | Read `message`, and ask the parent if you need to.     |
 | 6         | Too many calls with this key    | Wait for `retryAfter` seconds.                         |
