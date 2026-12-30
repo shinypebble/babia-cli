@@ -17,7 +17,8 @@ It needs Node 22.4 or later, or Bun. The commands below leave out `npx --yes`.
 
 The CLI reads the parent's API key from `BABIA_TOKEN`, then from the file in
 `--token-file`. The parent makes the key in the Babia app, under Settings,
-Account, API keys.
+Account, API keys. If that section is not there, the account cannot make keys
+yet.
 
 - Keep the key in your secure storage for secrets, if you have one. The host is
   `api.babia.app`.
@@ -77,8 +78,17 @@ JSONL
 
 A write without `--confirm` sends nothing. It prints the change with the exact
 command that saves it, and exits with 4. If the parent already told you exactly
-what to log, use `--confirm` at once. If you read the entries from a report, or
-if you edit or delete something, show the parent the change first.
+what to log, use `--confirm` at once. In every other case, show the parent the
+change, and wait for their yes before you confirm it:
+
+- entries that you read from a report;
+- an edit;
+- each `entry delete`;
+- each `feedback send`, which sends the parent's words, name, and email to the
+  people who make Babia.
+
+If the change came through `--stdin`, send the same lines again with
+`--confirm`. The printed command does not hold them.
 
 After a write, tell the parent what was saved, in the words of `text`. If a
 message names a tool such as `edit_entry`, `babia schema` has the command for
@@ -93,7 +103,7 @@ a terminal, both are plain text: add `--json` to get JSON there.
 | --------- | ------------------------------- | ------------------------------------------------------ |
 | 2         | Wrong command, flag, or input   | Correct it. Nothing was sent.                          |
 | 3         | No key, or Babia refused it     | Ask the parent for a new key.                          |
-| 4         | A write without `--confirm`     | Run the command in `confirm`.                          |
+| 4         | A write without `--confirm`     | See "Confirm" above.                                   |
 | 5         | Babia refused the change        | Read `message`, and ask the parent if you need to.     |
 | 6         | Too many calls with this key    | Wait for `retryAfter` seconds.                         |
 | 7         | No answer. A write may be saved | Look with `babia entry list` before you send it again. |
