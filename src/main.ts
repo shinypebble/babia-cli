@@ -21,7 +21,8 @@ function print(json: unknown, text: string): void {
   process.stdout.write(`${hideKeys(asJson ? JSON.stringify(json, null, 2) : text)}\n`);
 }
 
-const KEYS = /babia_[\w-]{12,}/g;
+/** A Babia key is `babia_` and 64 letters. This also finds one that was cut, and no idempotency_key. */
+const KEYS = /babia_[A-Za-z]{32,}/g;
 
 /** No message may show a key, also not one that was typed in the wrong place. */
 function hideKeys(text: string): string {

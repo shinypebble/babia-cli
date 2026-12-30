@@ -38,6 +38,8 @@ export function endpoint(value = process.env.BABIA_URL): string {
 
 /** True if this Node cannot use the proxy that the environment names. */
 let proxyIgnored = false;
+const PROXY_HINT =
+  "This version of Node ignores HTTPS_PROXY: set NODE_USE_ENV_PROXY=1, or use Node 24.14 or later.";
 
 /** Bun's fetch reads HTTPS_PROXY by itself. Node's needs to be told. */
 export function useProxy(): void {
@@ -172,7 +174,7 @@ export async function callTool(
     const why = (cause as { code?: string } | undefined)?.code ?? code ?? kind;
     throw unavailable(
       proxyIgnored
-        ? "There was no answer from Babia. This version of Node ignores HTTPS_PROXY: set NODE_USE_ENV_PROXY=1, or use Node 24.14 or later."
+        ? `There was no answer from Babia. ${PROXY_HINT}`
         : "There was no answer from Babia.",
       String(why),
     );
@@ -184,7 +186,10 @@ export async function callTool(
       EXIT.auth,
       reason ?? "unauthorized",
       said ?? "Babia did not accept the API key.",
-      "Ask the parent to make a new key in Babia, under Settings, Account, API keys.",
+      // A vault can swap the real key in at its proxy, so a call around it has no key.
+      proxyIgnored
+        ? `${PROXY_HINT} If that does not help, the parent needs to make a new key.`
+        : "Ask the parent to make a new key in Babia, under Settings, Account, API keys.",
     );
   if (answer.status === 429) {
     const seconds =

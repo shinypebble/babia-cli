@@ -167,7 +167,7 @@ describe("what Babia says", () => {
   });
 
   test("a key in the wrong place is not repeated", async () => {
-    for (const key of [KEY, "babia_3f8a9c12b4e5-d6_a7"]) {
+    for (const key of [KEY, KEY.slice(0, 50)]) {
       const { err, code } = await babia("node", [...nursing, key]);
       expect(code).toBe(2);
       expect(err).toContain("[API key]");
@@ -381,6 +381,15 @@ describe("from the first review", () => {
     expect(code).toBe(0);
     expect(JSON.parse(out).data.entries[0].note).toBe("[API key]");
     expect(out).not.toContain(KEY);
+  });
+
+  test("an idempotency_key that starts like a key is no key", async () => {
+    const { seen, env } = serve(() => ok("Logged.", { entries: [{}] }));
+    const entry = { type: "diaper", kind: "wet", idempotency_key: "babia_daycare_2026_01_05" };
+    const args = ["entry", "log", "--stdin", "--confirm"];
+    const { code } = await babia("node", args, env, JSON.stringify(entry));
+    expect(code).toBe(0);
+    expect(seen[0]?.body.params.arguments.entries).toEqual([entry]);
   });
 
   test("--dry-run on a command that saves nothing is refused", async () => {
