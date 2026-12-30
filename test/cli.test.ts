@@ -213,6 +213,7 @@ describe("what Babia says", () => {
       { jsonrpc: "2.0", id: 2, result: { content } },
       { result: {} },
       { jsonrpc: "2.0", id: 1, result: {} },
+      { jsonrpc: "2.0", id: 1, error: { code: -32603, message: "Internal error" } },
     ]) {
       const { env } = serve(() => Response.json(body));
       const { err, code } = await babia("node", [...nursing, "--confirm"], env);
@@ -282,20 +283,17 @@ describe("entry log --stdin", () => {
     expect(seen.map(({ body }) => body.params.arguments.entries?.length)).toEqual([20, 20, 5]);
   });
 
-  test("one moment counts for every batch, and a line with a key goes as it is", async () => {
-    const { seen, env } = serve((call, count) =>
-      count === 2 ? refusedKey(429, "rate_limited", 1) : save(call, count),
-    );
-    const line = '{"type":"diaper","kind":"wet","minutes_ago":30}\n';
-    const keyed = '{"type":"diaper","kind":"wet","minutes_ago":30,"idempotency_key":"k"}';
-    const { code } = await babia("node", log, env, line.repeat(21) + keyed);
-    expect(code).toBe(0);
-    const [first, , last] = seen.map(
-      ({ body }) => body.params.arguments.entries as Record<string, unknown>[],
-    );
-    expect(first?.[0]?.at).toBeString();
-    expect(last?.[0]?.at).toBe(first?.[0]?.at);
-    expect(last?.[1]).toEqual(JSON.parse(keyed));
+  test("a line without a field that its type needs is refused before the first batch", async () => {
+    const { seen, env } = serve(save);
+    const lines = `${wet(20)}\n{"type":"bottle"}\n{"type":"diaper"}\n{"type":"meds"}`;
+    const { err, code } = await babia("node", log, env, lines);
+    expect(code).toBe(2);
+    expect(JSON.parse(err).error.lines).toEqual([
+      { line: 21, problems: ['Needs "amount" for bottle.'] },
+      { line: 22, problems: ['Needs "kind" for diaper.'] },
+      { line: 23, problems: ['Needs "medicine" for meds.'] },
+    ]);
+    expect(seen).toHaveLength(0);
   });
 
   test("one wrong line refuses them all, by its number", async () => {
@@ -332,6 +330,22 @@ describe("entry log --stdin", () => {
     );
   });
 
+  test("a refused batch says which line Babia's entry 1 is", async () => {
+    const text = "Entry 3: no baby named Zoe.";
+    const { env } = serve((call, count) =>
+      count === 2
+        ? Response.json({
+            jsonrpc: "2.0",
+            id: 1,
+            result: { content: [{ type: "text", text }], isError: true },
+          })
+        : save(call, count),
+    );
+    const { err, code } = await babia("node", log, env, wet(25));
+    expect(code).toBe(5);
+    expect(JSON.parse(err).error.message).toContain("its entry 1 is line 21.");
+  });
+
   test("without --confirm it sends nothing", async () => {
     const { seen, env } = serve(save);
     const { out, code } = await babia("node", ["entry", "log", "--stdin"], env, wet(2));
@@ -356,6 +370,14 @@ describe("from the first review", () => {
       expect(out + err).not.toContain(KEY);
     }
     expect(seen).toHaveLength(0);
+  });
+
+  test("a key that a parent wrote in a note is not shown", async () => {
+    const { env } = serve(() => ok(`Note: ${KEY}`, { entries: [{ note: KEY }] }));
+    const { out, code } = await babia("node", ["entry", "list"], env);
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data.entries[0].note).toBe("[API key]");
+    expect(out).not.toContain(KEY);
   });
 
   test("--dry-run on a command that saves nothing is refused", async () => {

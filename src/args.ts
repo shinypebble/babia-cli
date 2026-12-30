@@ -53,7 +53,7 @@ export function readFlags(args: string[], flags: Flag[], command: string) {
     const value = values[flag];
     if (!kind || value === undefined) continue;
     if (kind === "number") {
-      if (!/^-?\d+(\.\d+)?$/.test(value as string))
+      if (!/^-?\d+(\.\d+)?(e-?\d+)?$/.test(value as string))
         throw usage(`--${flag} needs a number.`, "Write it in digits, for example 10 or 3.5.");
       fields[field] = Number(value);
     } else fields[field] = value;
@@ -100,12 +100,15 @@ export function confirming(command: Command, input: Record<string, unknown>, glo
 
 /**
  * The input with "minutes ago" turned into a clock time, so that the change
- * keeps its time however long the parent takes to say yes.
+ * keeps its time however long the parent takes to say yes. An entry with an
+ * `idempotency_key` stays as it is: Babia compares it with the saved one, so a
+ * new time would refuse the same entry the second time.
  */
 export function pinTimes(
   input: Record<string, unknown>,
   now = new Date(),
 ): Record<string, unknown> {
+  if (input.idempotency_key !== undefined) return input;
   const pinned = { ...input };
   if (Array.isArray(pinned.entries))
     pinned.entries = pinned.entries.map((entry) => pinTimes(entry as Record<string, unknown>, now));
@@ -118,4 +121,20 @@ export function pinTimes(
     delete pinned[ago];
   }
   return pinned;
+}
+
+/**
+ * An entry of an import that began `minutes` ago, so that a wait for the call
+ * limit does not move it. It adds minutes and names no clock time, because this
+ * computer's clock can be wrong. A nursing feed with no time ended just now, and
+ * no field says that it ended earlier, so it stays as it is.
+ */
+export function waited(entry: Record<string, unknown>, minutes: number): Record<string, unknown> {
+  if (minutes === 0 || entry.idempotency_key !== undefined) return entry;
+  const moved = { ...entry };
+  for (const ago of ["minutes_ago", "ended_minutes_ago"])
+    if (typeof moved[ago] === "number") moved[ago] = (moved[ago] as number) + minutes;
+  if (moved.at === undefined && moved.minutes_ago === undefined && moved.type !== "nursing")
+    moved.minutes_ago = minutes;
+  return moved;
 }

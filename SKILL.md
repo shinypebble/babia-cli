@@ -11,7 +11,7 @@ the parent said. Never guess minutes, amounts, or times.
 ## Run it
 
 Run it with no install: `npx --yes babia <command>`, or `bunx --bun babia <command>`.
-It needs Node 22 or later, or Bun. The commands below leave out `npx --yes`.
+It needs Node 22.4 or later, or Bun. The commands below leave out `npx --yes`.
 
 ## The key
 

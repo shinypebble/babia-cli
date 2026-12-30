@@ -61,7 +61,7 @@ interface RpcMessage {
     structuredContent?: unknown;
     isError?: boolean;
   };
-  error?: { message?: string; data?: { reason?: string; retryAfter?: number } };
+  error?: { code?: number; message?: string; data?: { reason?: string; retryAfter?: number } };
 }
 
 /** The answer to the CLI's one request, if `text` holds it. A refused key has a null id. */
@@ -207,6 +207,8 @@ export async function callTool(
     .filter(Boolean)
     .join("\n");
   if (text === TOOL_FAILED_TEXT) throw unavailable(text);
+  // JSON-RPC's own code for a fault inside the server, which is no refusal.
+  if (message.error?.code === -32603) throw unavailable(said ?? "Babia had a fault.");
   if (message.error || message.result?.isError)
     throw new CliError(
       EXIT.refused,

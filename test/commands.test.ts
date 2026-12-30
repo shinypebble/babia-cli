@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readCommand } from "../src/args.ts";
+import { pinTimes, readCommand, waited } from "../src/args.ts";
 import { COMMANDS, findCommand, flagsOf, GLOBAL_FLAGS, TOOLS } from "../src/commands.ts";
 import { commandHelp, mainHelp } from "../src/help.ts";
 import { problems } from "../src/validate.ts";
@@ -74,4 +74,22 @@ test("a wrong field is named in plain words", () => {
   expect(problems(findCommand("nursing log")!.tool.inputSchema, { at: "3 pm" })).toEqual([
     "at: This is not a time with a UTC offset, such as 2026-01-05T15:00:00-06:00.",
   ]);
+});
+
+test("a wait moves no entry, and an entry with a key stays as it is", () => {
+  expect(waited({ type: "nap", minutes_ago: 90, ended_minutes_ago: 30 }, 2)).toEqual({
+    type: "nap",
+    minutes_ago: 92,
+    ended_minutes_ago: 32,
+  });
+  expect(waited({ type: "diaper", kind: "wet" }, 2)).toEqual({
+    type: "diaper",
+    kind: "wet",
+    minutes_ago: 2,
+  });
+  const at = { type: "diaper", kind: "wet", at: "2026-01-05T15:00:00-06:00" };
+  const keyed = { type: "diaper", kind: "wet", minutes_ago: 5, idempotency_key: "k" };
+  for (const same of [at, keyed, { type: "nursing", left_minutes: 5 }])
+    expect(waited(same, 2)).toEqual(same);
+  expect(pinTimes({ entries: [keyed] })).toEqual({ entries: [keyed] });
 });

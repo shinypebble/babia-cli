@@ -38,7 +38,7 @@ const EXITS = `Exit codes:
   2  wrong command, flag, or input: nothing was sent
   3  no API key, or Babia refused it
   4  a write without --confirm: nothing was sent
-  5  Babia refused the change: nothing was saved
+  5  Babia refused the change: that call saved nothing
   6  too many calls with this key
   7  no answer from Babia: a write may have been saved`;
 

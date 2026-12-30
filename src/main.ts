@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import guide from "../SKILL.md" with { type: "text" };
 import pkg from "../package.json";
-import { confirming, type Globals, pinTimes, readCommand, readFlags } from "./args.ts";
+import { confirming, type Globals, pinTimes, readCommand, readFlags, waited } from "./args.ts";
 import { findToken, forgetToken, saveToken } from "./auth.ts";
 import { callTool, type ToolAnswer, useProxy } from "./client.ts";
 import { type Command, COMMANDS, findCommand } from "./commands.ts";
@@ -18,7 +18,7 @@ const WAITS = 3;
 let asJson = !process.stdout.isTTY;
 
 function print(json: unknown, text: string): void {
-  process.stdout.write(`${asJson ? JSON.stringify(json, null, 2) : text}\n`);
+  process.stdout.write(`${hideKeys(asJson ? JSON.stringify(json, null, 2) : text)}\n`);
 }
 
 const KEYS = /babia_[\w-]{12,}/g;
@@ -71,6 +71,25 @@ interface Line {
   entry: Record<string, unknown>;
 }
 
+/** The single log tool for a type of entry, where its required fields have the same names. */
+const SINGLE: Record<string, string> = {
+  bottle: "bottle log",
+  diaper: "diaper log",
+  meds: "meds log",
+};
+
+/**
+ * The fields that this type of entry needs. The schema of `log_entries` does
+ * not say, and a refusal in a later batch would leave half an import.
+ */
+function missing(entry: unknown): string[] {
+  if (!isObject(entry) || !Object.hasOwn(SINGLE, String(entry.type))) return [];
+  const needed = findCommand(SINGLE[String(entry.type)]!)?.tool.inputSchema.required ?? [];
+  return needed
+    .filter((field) => entry[field] === undefined)
+    .map((field) => `Needs "${field}" for ${entry.type}.`);
+}
+
 /** The entries of `entry log --stdin`. One wrong line refuses them all. */
 async function readLines(command: Command): Promise<Line[]> {
   const text = await readStdin("Pipe JSONL to entry log --stdin, one entry on each line.");
@@ -88,7 +107,7 @@ async function readLines(command: Command): Promise<Line[]> {
       wrong.push({ line, problems: ["This line is not valid JSON."] });
       continue;
     }
-    const found = problems(schema, entry);
+    const found = [...problems(schema, entry), ...missing(entry)];
     if (found.length) wrong.push({ line, problems: found });
     else lines.push({ line, entry: entry as Record<string, unknown> });
   }
@@ -109,9 +128,9 @@ interface Change {
 
 function preview(command: Command, changes: Change[], globals: Globals): void {
   const confirm = confirming(command, changes[0]?.input ?? {}, globals);
-  const relative = globals.stdin && JSON.stringify(changes).includes('minutes_ago"');
+  const relative = JSON.stringify(changes).includes('minutes_ago"');
   const again = `${globals.stdin ? " Send the same lines on stdin again." : ""}${
-    relative ? " Some lines have minutes_ago, which counts from the moment you send them." : ""
+    relative ? " Some entries have minutes_ago, which counts from the moment you send them." : ""
   }`;
   print(
     {
@@ -140,17 +159,13 @@ function range(numbers: number[]): string {
 async function saveLines(command: Command, lines: Line[], token: string): Promise<void> {
   const saved: unknown[] = [];
   const texts: string[] = [];
-  // One moment for the whole import, also if a later batch waits for the limit.
-  // An entry with a key goes out as it is: Babia compares it with the saved one,
-  // so a changed time would refuse the same file the second time.
-  const now = new Date();
+  const began = performance.now();
   for (let start = 0; start < lines.length; start += BATCH) {
     const batch = lines.slice(start, start + BATCH);
-    const input = {
-      entries: batch.map(({ entry }) => (entry.idempotency_key ? entry : pinTimes(entry, now))),
-    };
     let answer: ToolAnswer | undefined;
     for (let waits = 0; !answer; waits++) {
+      const minutes = Math.round((performance.now() - began) / 60_000);
+      const input = { entries: batch.map(({ entry }) => waited(entry, minutes)) };
       try {
         answer = await callTool(command.tool.name, input, { token, readOnly: false });
       } catch (error) {
@@ -170,6 +185,9 @@ async function saveLines(command: Command, lines: Line[], token: string): Promis
         const told = [
           start && `${range(progress.savedLines)}: saved, do not send again.`,
           `${range(progress.failedLines)}: ${error.details.outcomeUnknown ? "maybe saved" : "not saved"}.`,
+          // Babia names a wrong entry by its place in the call, not in the file.
+          error.exitCode === EXIT.refused &&
+            `Babia counts from 1 in each batch: its entry 1 is line ${batch[0]?.line}.`,
           progress.notSentLines.length && `${range(progress.notSentLines)}: not sent.`,
         ].filter(Boolean);
         throw new CliError(
