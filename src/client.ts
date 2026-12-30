@@ -55,8 +55,8 @@ export function useProxy(): void {
   if (set) set();
   else
     proxyHint = `This version of Node ignores HTTPS_PROXY: ${
-      known ? "set NODE_USE_ENV_PROXY=1, or use" : "use"
-    } Bun, or Node 24.14 or later.`;
+      known ? "set NODE_USE_ENV_PROXY=1, " : ""
+    }run \`bun x --bun babia\`, or use Node 24.14 or later.`;
 }
 
 export interface ToolAnswer {
