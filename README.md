@@ -12,8 +12,8 @@ dependencies to install.
 
 ## Set up
 
-1. Make an API key in the Babia app, under Settings, Account, API keys. Babia
-   opens keys to parents a few at a time, so you may not see that section yet.
+1. Make an API key in the Babia app, under Settings, Account, API keys. If
+   you do not see that section, your account cannot make keys yet.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;
