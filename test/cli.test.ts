@@ -384,16 +384,17 @@ describe("from the first review", () => {
   });
 
   test("an idempotency_key that starts like a key is no key", async () => {
-    const { seen, env } = serve(() => ok("Logged.", { entries: [{}] }));
-    const entry = {
-      type: "diaper",
-      kind: "wet",
-      idempotency_key: "babia_daycarereport_2026_01_05",
-    };
-    const args = ["entry", "log", "--stdin", "--confirm"];
-    const { code } = await babia("node", args, env, JSON.stringify(entry));
-    expect(code).toBe(0);
-    expect(seen[0]?.body.params.arguments.entries).toEqual([entry]);
+    const ids = ["_2026_01_05", ":2026", ".2026", "-1", ""].map(
+      (end) => `babia_daycarereport${end}`,
+    );
+    for (const idempotency_key of ids) {
+      const { seen, env } = serve(() => ok("Logged.", { entries: [{}] }));
+      const entry = { type: "diaper", kind: "wet", idempotency_key };
+      const args = ["entry", "log", "--stdin", "--confirm"];
+      const { code } = await babia("node", args, env, JSON.stringify(entry));
+      expect(code).toBe(0);
+      expect(seen[0]?.body.params.arguments.entries).toEqual([entry]);
+    }
   });
 
   test("--dry-run on a command that saves nothing is refused", async () => {

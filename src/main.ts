@@ -21,12 +21,14 @@ function print(json: unknown, text: string): void {
   process.stdout.write(`${hideKeys(asJson ? JSON.stringify(json, null, 2) : text)}\n`);
 }
 
+/** A Babia key is `babia_` and 64 letters. 32 letters in a row are always a key. */
+const KEY = /babia_[A-Za-z]{32,}/;
+
 /**
- * A Babia key is `babia_` and 64 letters. 32 letters are always a key, and a
- * shorter piece only when nothing joins on to it, so that an idempotency_key
- * such as `babia_daycarereport_2026` is not one.
+ * What no message shows: a key, and a shorter piece of one. A piece ends the
+ * word, so an idempotency_key such as `babia_daycarereport:2026` still shows.
  */
-const KEYS = /babia_(?:[A-Za-z]{32,}|[A-Za-z]{12,}(?![A-Za-z0-9_-]))/g;
+const KEYS = /babia_(?:[A-Za-z]{32,}|[A-Za-z]{12,}(?![A-Za-z0-9_-]|[.:][A-Za-z0-9]))/g;
 
 /** No message may show a key, also not one that was typed in the wrong place. */
 function hideKeys(text: string): string {
@@ -35,7 +37,7 @@ function hideKeys(text: string): string {
 
 /** A key in an entry would be shown to both parents, and in the preview. */
 function refuseKeys(input: unknown): void {
-  if (JSON.stringify(input).search(KEYS) !== -1)
+  if (KEY.test(JSON.stringify(input)))
     throw usage(
       "Nothing was sent, because there is an API key on the command line or in the input.",
       "Take the key out. The CLI reads it from BABIA_TOKEN, or from the file that --token-file names.",
