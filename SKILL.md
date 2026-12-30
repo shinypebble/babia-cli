@@ -32,7 +32,10 @@ After their yes:
    the parent pick when it expires. Then tap "Make a key".
 4. Babia shows the key only once. Copy it straight into your secure storage,
    and tap "Done".
-5. Run `babia auth status`.
+5. Set `BABIA_TOKEN` to the new key from your storage, and run
+   `babia auth status`. If the key is in a file, unset `BABIA_TOKEN`, because the
+   CLI reads that first, and run `babia auth status --token-file <path>`. Then
+   add `--token-file <path>` to each command that reads or changes the log.
 
 - Keep the key in your secure storage for secrets, if you have one. The host is
   `api.babia.app`.
