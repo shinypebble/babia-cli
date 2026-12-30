@@ -26,7 +26,7 @@ yet.
   note, or a log.
 - `babia auth status` tells you if the key works.
 - The key can belong to another account than a Babia connector that you also
-  have. Before the first write, make sure that `babia baby list` gives the
+  have. Before you read or log anything, make sure that `babia baby list` gives the
   same babies as the connector. If it does not, stop and tell the parent.
 - To take away your access, the parent revokes the key in Settings. Removing a
   connector does not revoke a key.
