@@ -1,0 +1,47 @@
+{
+  "name": "babia",
+  "version": "0.1.0",
+  "description": "The command line for Babia, the shared baby log. Made for scripts and AI agents.",
+  "keywords": [
+    "agent",
+    "babia",
+    "baby log",
+    "cli",
+    "newborn",
+    "nursing"
+  ],
+  "homepage": "https://babia.app",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shinypebble/babia-cli.git"
+  },
+  "bin": {
+    "babia": "dist/babia.js"
+  },
+  "files": [
+    "dist",
+    "SKILL.md"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/main.ts --target=node --outfile=dist/babia.js",
+    "generate": "bun run scripts/generate.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "test": "bun run build && bun test --concurrent",
+    "ci": "oxfmt --check && oxlint && tsc --noEmit && bun run test",
+    "prepublishOnly": "bun run ci"
+  },
+  "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
+    "@types/bun": "^1.5.0",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

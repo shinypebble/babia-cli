@@ -1,0 +1,1491 @@
+[
+  {
+    "name": "list_babies",
+    "description": "List the household's babies (names, nicknames, ids, and, when set, birth dates with ages, due dates with corrected ages, and whether each is a girl or a boy), each baby's latest weight with its WHO percentile, the unit it logs bottles in (oz or ml) and its usual bottle sizes, the unit it reads weights in, its formula label, and medicines with their usual doses, which kinds of entry it doesn't track, whether it logs solid food, and its time zone and current local time.",
+    "readOnly": true,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_babies",
+    "description": "Add babies to this household, for setup or a later sibling. Only a name is required. aliases are nicknames the parents also use, so either name finds the baby later. Dates are YYYY-MM-DD. A baby whose name or nickname the household already has is not added again and comes back under existing, so a retry is safe.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "babies": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "aliases": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                }
+              },
+              "birthDate": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "dueDate": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "sex": {
+                "type": "string",
+                "enum": [
+                  "female",
+                  "male"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "babies"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_baby",
+    "description": "Edit an existing baby's profile. aliases replaces all nicknames. A null date or sex clears it. Dates are YYYY-MM-DD.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "aliases": {
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "birthDate": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dueDate": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sex": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "female",
+                "male"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_household",
+    "description": "Change shared preferences for all carers. Lists replace previous lists. Changing bottle units resets usual sizes unless supplied. Medicine doses are the family's own settings.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "feedLabel": {
+          "description": "Usual milk or formula name.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "bottleUnit": {
+          "type": "string",
+          "enum": [
+            "oz",
+            "ml"
+          ]
+        },
+        "weightUnit": {
+          "type": "string",
+          "enum": [
+            "lb",
+            "kg"
+          ]
+        },
+        "ozPresets": {
+          "description": "Usual sizes in ounces even for ml households. For ml, divide by 29.5735.",
+          "minItems": 1,
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0.3381,
+            "maximum": 20
+          }
+        },
+        "confirmed": {
+          "description": "Required for medPresets after the parent confirms the medicine list and each dose and unit.",
+          "type": "boolean",
+          "const": true
+        },
+        "medPresets": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "dose": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "ml",
+                          "drop",
+                          "tsp",
+                          "oz",
+                          "pill",
+                          "mg"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "dose"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "timeZone": {
+          "description": "IANA zone, for example America/Chicago.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "defaultTimeZone": {
+          "description": "Fallback IANA zone only when unset.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "untrackedTypes": {
+          "description": "Types to hide from alerts and milestones. Empty tracks everything.",
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "sleep",
+              "diaper"
+            ]
+          }
+        },
+        "tracksFood": {
+          "description": "The app's Solid food switch: true shows its Food button and the foods. False hides them and deletes nothing.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_bottle",
+    "description": "Record a bottle feed: how much the baby drank, in ounces or millilitres as the parent said it. The household logs bottles in one unit (list_babies says which); Babia converts an amount in the other unit, and the reply says so.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How much the baby drank, in `unit`: 3.5 for 3.5 oz, 90 for 90 ml (0.5–20 oz, 10–590 ml). What was drunk, not what was offered."
+        },
+        "unit": {
+          "description": "The amount's unit, oz or ml, as the parent said it. Defaults to the household's unit from list_babies.",
+          "type": "string",
+          "enum": [
+            "oz",
+            "ml"
+          ]
+        },
+        "label": {
+          "description": "Formula or milk, e.g. Similac or breast milk. Defaults to the household's usual.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "new_name": {
+          "description": "Set true only to log a name Babia refused as a near miss of a usual one, when the parent means something new.",
+          "type": "boolean"
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_diaper",
+    "description": "Record a diaper change: wet, dirty, or both.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "wet",
+            "dirty",
+            "both"
+          ],
+          "description": "wet, dirty (poop), or both."
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "start_nap",
+    "description": "Record that a baby fell asleep. A baby can have only one nap in progress; end it with end_nap.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "end_nap",
+    "description": "Record that a baby woke up, ending their nap in progress. To change a finished nap's times, use edit_entry.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_meds",
+    "description": "Record a dose of medicine or supplement (e.g. vitamin D, gas drops, Tylenol) and how much was given. Names are matched to the household's usual medicines from list_babies. Without a dose, the medicine's usual dose is logged if it has one, else none.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "medicine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "What was given, e.g. Vitamin D."
+        },
+        "dose": {
+          "description": "How much was given, in `unit`, e.g. 2.5 for 2.5 ml. Omit for the medicine's usual dose.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "unit": {
+          "description": "The dose's unit: ml, drop (drops), tsp (teaspoons), oz, pill (tablets or capsules), or mg. Omit to use the medicine's usual unit.",
+          "type": "string",
+          "enum": [
+            "ml",
+            "drop",
+            "tsp",
+            "oz",
+            "pill",
+            "mg"
+          ]
+        },
+        "new_name": {
+          "description": "Set true only to log a name Babia refused as a near miss of a usual one, when the parent means something new.",
+          "type": "boolean"
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "required": [
+        "medicine"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_note",
+    "description": "Record a note for a baby, with what it's about: a bath, a weight told in words, a poop or pee (color, consistency, how often), feeding or sleeping habits, health (spit-up, a temperature, a pediatrician comment), or anything else. A bath can be logged with no text; every other note needs its text. A weight with a number is log_weight, and a routine diaper change is log_diaper, not a note.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "description": "What the note is about: bath, weight, poop, pee, feeding (habits around bottles), sleep (habits around sleep), health (a temperature, a rash, a doctor's comment), or general for anything else. Defaults to general.",
+          "type": "string",
+          "enum": [
+            "general",
+            "bath",
+            "weight",
+            "poop",
+            "pee",
+            "feeding",
+            "sleep",
+            "health"
+          ]
+        },
+        "text": {
+          "description": "The note, in the parent's words. Required unless kind is bath, e.g. her poop was green.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_weight",
+    "description": "Record a baby's weight as a number, as the parent said it: pounds and ounces, ounces alone (\"70 oz\"), kilograms, or grams. The reply gives it in the household's unit, with where it falls on the WHO growth standards for the baby's sex and age (its percentile), or why it has none. A percentile describes where a weight sits on those standards; it is not a judgment of the baby's health. For a birth weight, pass `at` as noon on the birth date.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "pounds": {
+          "description": "Pounds, e.g. 9 for 9 lb 4 oz; use with `ounces`.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 70
+        },
+        "ounces": {
+          "description": "Ounces, e.g. 4 or 4.5 for 9 lb 4.5 oz; under 16 with `pounds`. Alone, the whole weight, e.g. 70 for 70 oz.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1200
+        },
+        "kilograms": {
+          "description": "Kilograms, e.g. 4.2.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 30
+        },
+        "grams": {
+          "description": "Grams, e.g. 4200.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 30000
+        },
+        "text": {
+          "description": "Anything said with it, in the parent's words, e.g. at the 2-month checkup.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_food",
+    "description": "Record the solid foods a baby had at one meal: one entry for each food, all at one time, 1 to 20 foods. Give each food's name as the parent said it, in any language. Babia matches the name to its food list and to the foods this household logged before, and the reply names the food it saved. A name it does not know is saved as a new food. The rest is optional, and only what the parent said: how it went, roughly how much the baby ate, and a possible reaction. A reaction mark records what the parent saw. It is not a diagnosis, and Babia gives no feeding or allergy advice. All or nothing: if one food is wrong, none is saved. The first food turns on Solid food in the Babia app. Milk and formula are log_bottle, not a food.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "foods": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "The food, as the parent said it, e.g. avocado. One food each: \"avocado and egg\" is two foods."
+              },
+              "response": {
+                "description": "Foods only: how it went: loved, liked, unsure, or refused. Leave it out when the parent did not say.",
+                "type": "string",
+                "enum": [
+                  "loved",
+                  "liked",
+                  "unsure",
+                  "refused"
+                ]
+              },
+              "eaten": {
+                "description": "Foods only: roughly how much the baby ate: taste, some, most, or all. Leave it out when the parent did not say.",
+                "type": "string",
+                "enum": [
+                  "taste",
+                  "some",
+                  "most",
+                  "all"
+                ]
+              },
+              "eaten_text": {
+                "description": "Foods only: a rough amount in the parent's words, e.g. 3 spoonfuls. At most 40 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "reaction": {
+                "description": "Foods only: true when the parent says the baby may have reacted to the food, e.g. a rash or hives. It records what the parent saw.",
+                "type": "boolean"
+              },
+              "text": {
+                "description": "Anything else said about this food, in the parent's words.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The foods of the meal. The reply lists them in this order."
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "required": [
+        "foods"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_nursing",
+    "description": "Record a feed at the breast that is over: the minutes on each side, the side it ended on, and when it started. Everything but the baby is optional, and only what the parent said: never guess the minutes. With no time, the feed just ended. If a nursing timer runs in the Babia app for this baby, this finishes that feed and adds no second one: with no minutes, the timer stops now and its times count. It cannot start a timer; the parent does that in the app. It has no amount of milk. Milk in a bottle, breast milk too, is log_bottle. The first nursing feed turns on Nursing in the Babia app.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "left_minutes": {
+          "description": "Nursing only: minutes on the left side, as the parent said it. Leave it out if they did not say.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 240
+        },
+        "right_minutes": {
+          "description": "Nursing only: minutes on the right side, as the parent said it. Leave it out if they did not say.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 240
+        },
+        "last_side": {
+          "description": "Nursing only: the side the feed ended on, left or right. The Babia app suggests the other side next. Not needed when only one side has minutes.",
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "text": {
+          "description": "Anything said with it, in the parent's words, e.g. she was sleepy.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "at": {
+          "description": "When the feed started, ISO-8601 with UTC offset. Leave it out if it just ended.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago the feed started, not ended. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "log_entries",
+    "description": "Record 1 to 20 entries in one call, so the parent approves once: use it for 2 or more at once, e.g. a daycare report or \"both had 3 oz\". Each entry has a `type`, a `baby` (optional with one baby), a time (`at` or `minutes_ago`, else now), and the fields of the single log tool for its type: bottle (amount, unit, label), diaper (kind), meds (medicine, dose, unit), note (note_kind, text), weight (pounds and ounces, kilograms, or grams, and text), food (food, response, eaten, eaten_text, reaction, text; one solid food for each entry), nursing (left_minutes, right_minutes, last_side, text; a feed at the breast that is over), and nap. A nap here is a finished nap: `at` or `minutes_ago` for when the baby fell asleep, and `ended_at` or `ended_minutes_ago` for when they woke; it is refused if it overlaps the baby's nap in progress. All or nothing: if any entry is wrong, nothing is saved, and the refusal names every wrong entry by its place in the list, from 1. An entry sent with an `idempotency_key` that was saved before comes back as saved, so a retry with the same keys saves nothing twice.",
+    "readOnly": false,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entries": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "bottle",
+                  "diaper",
+                  "nap",
+                  "meds",
+                  "note",
+                  "weight",
+                  "food",
+                  "nursing"
+                ],
+                "description": "bottle, diaper, nap (a finished nap), meds, note, weight, food (one solid food), or nursing (a feed at the breast that is over)."
+              },
+              "baby": {
+                "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "at": {
+                "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "minutes_ago": {
+                "description": "How many minutes ago it happened. Use instead of `at`.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10080
+              },
+              "ended_at": {
+                "description": "Naps only: when the baby woke, ISO-8601 with UTC offset.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "ended_minutes_ago": {
+                "description": "Naps only: how many minutes ago the baby woke. Use instead of `ended_at`.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10080
+              },
+              "amount": {
+                "description": "Bottles only: how much the baby drank, in `unit`, e.g. 3.5 or 90.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "unit": {
+                "description": "Bottles: the amount's unit, oz or ml (defaults to the household's). Medicines: the dose's unit: ml, drop (drops), tsp (teaspoons), oz, pill (tablets or capsules), or mg.",
+                "type": "string",
+                "enum": [
+                  "ml",
+                  "drop",
+                  "tsp",
+                  "oz",
+                  "pill",
+                  "mg"
+                ]
+              },
+              "label": {
+                "description": "Bottles only: the formula or milk. Defaults to the household's usual.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "kind": {
+                "description": "Diaper changes only: wet, dirty (poop), or both.",
+                "type": "string",
+                "enum": [
+                  "wet",
+                  "dirty",
+                  "both"
+                ]
+              },
+              "medicine": {
+                "description": "Medicines only: what was given, e.g. Vitamin D.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "dose": {
+                "description": "Medicines only: how much was given, in `unit`. Omit for the medicine's usual dose.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000
+              },
+              "note_kind": {
+                "description": "Notes only: what the note is about: bath, weight, poop, pee, feeding (habits around bottles), sleep (habits around sleep), health (a temperature, a rash, a doctor's comment), or general for anything else. Defaults to general.",
+                "type": "string",
+                "enum": [
+                  "general",
+                  "bath",
+                  "weight",
+                  "poop",
+                  "pee",
+                  "feeding",
+                  "sleep",
+                  "health"
+                ]
+              },
+              "text": {
+                "description": "Notes: the note in the parent's words, needed unless note_kind is bath. Weights, foods, and nursing: anything said with it.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "pounds": {
+                "description": "Pounds, e.g. 9 for 9 lb 4 oz; use with `ounces`.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 70
+              },
+              "ounces": {
+                "description": "Ounces, e.g. 4 or 4.5 for 9 lb 4.5 oz; under 16 with `pounds`. Alone, the whole weight, e.g. 70 for 70 oz.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1200
+              },
+              "kilograms": {
+                "description": "Kilograms, e.g. 4.2.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 30
+              },
+              "grams": {
+                "description": "Grams, e.g. 4200.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 30000
+              },
+              "food": {
+                "description": "Foods only: the food, as the parent said it, e.g. avocado. One food for each entry.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "response": {
+                "description": "Foods only: how it went: loved, liked, unsure, or refused. Leave it out when the parent did not say.",
+                "type": "string",
+                "enum": [
+                  "loved",
+                  "liked",
+                  "unsure",
+                  "refused"
+                ]
+              },
+              "eaten": {
+                "description": "Foods only: roughly how much the baby ate: taste, some, most, or all. Leave it out when the parent did not say.",
+                "type": "string",
+                "enum": [
+                  "taste",
+                  "some",
+                  "most",
+                  "all"
+                ]
+              },
+              "eaten_text": {
+                "description": "Foods only: a rough amount in the parent's words, e.g. 3 spoonfuls. At most 40 characters.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "reaction": {
+                "description": "Foods only: true when the parent says the baby may have reacted to the food, e.g. a rash or hives. It records what the parent saw.",
+                "type": "boolean"
+              },
+              "left_minutes": {
+                "description": "Nursing only: minutes on the left side, as the parent said it. Leave it out if they did not say.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 240
+              },
+              "right_minutes": {
+                "description": "Nursing only: minutes on the right side, as the parent said it. Leave it out if they did not say.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 240
+              },
+              "last_side": {
+                "description": "Nursing only: the side the feed ended on, left or right. The Babia app suggests the other side next. Not needed when only one side has minutes.",
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "new_name": {
+                "description": "Set true only to log a name Babia refused as a near miss of a usual one, when the parent means something new.",
+                "type": "boolean"
+              },
+              "idempotency_key": {
+                "description": "Your own key for this entry, unique in the household: 1 to 128 letters, digits, and . _ : - characters, e.g. a UUID. A retry with the same key and the same entry saves nothing new and returns the saved entry.",
+                "type": "string",
+                "pattern": "^[\\w.:-]{1,128}$"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The entries, in any order. The reply lists them in this order."
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "recent_entries",
+    "description": "List logged events, newest first: bottles, changes, naps (including any in progress), meds, solid foods (each with how it went and any possible-reaction mark), nursing feeds (each with its minutes on each side, and including one still in progress), and notes (each with its kind: bath, weight, poop, and so on; a weight with its number and WHO percentile). Use it to answer 'when did she last eat?', 'how much has he had?', 'what did she eat this week?', or 'when was her last bath?'. For 'has she tried peanut?', give `food` and a `start` date. It reads the last 24 hours unless told otherwise; `start` and `end` reach any dates, e.g. to find an old entry to fix or delete. It lists the newest 200 entries at most, plus any nap or nursing feed still in progress. Each line ends with who logged the entry, with what, and when, then who changed it since, so it also answers 'who started this nap?' and 'who moved that bottle?'. Ends with any entries that look forgotten (see list_alerts).",
+    "readOnly": true,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "Only this baby (name, nickname, or id). Omit for every baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hours": {
+          "description": "How far back to look, in hours, from `end` or from now (default 24, max 168). Leave it out when you give `start`.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168
+        },
+        "start": {
+          "description": "Look from here: a date (YYYY-MM-DD, from midnight in the household's time zone) or an ISO-8601 time with UTC offset. Use it instead of `hours` to look back more than a week.",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          ]
+        },
+        "end": {
+          "description": "Look up to here: a date (YYYY-MM-DD, through the end of that day) or an ISO-8601 time with UTC offset. Defaults to now.",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          ]
+        },
+        "type": {
+          "description": "Only this kind: feed (bottles), diaper, sleep, meds, note, food (solid foods), or nursing (feeds at the breast).",
+          "type": "string",
+          "enum": [
+            "feed",
+            "diaper",
+            "sleep",
+            "meds",
+            "note",
+            "food",
+            "nursing"
+          ]
+        },
+        "note_kind": {
+          "description": "Only notes of this kind: bath, weight, poop, pee, feeding (habits around bottles), sleep (habits around sleep), health (a temperature, a rash, a doctor's comment), or general for anything else.",
+          "type": "string",
+          "enum": [
+            "general",
+            "bath",
+            "weight",
+            "poop",
+            "pee",
+            "feeding",
+            "sleep",
+            "health"
+          ]
+        },
+        "food": {
+          "description": "Only solid foods with this in the name: a food or a part of a name, e.g. peanut finds Peanut and Peanut butter. Give `start` too, because the default is the last 24 hours.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "feed_trends",
+    "description": "Each baby's bottles day by day: the amount (in the household's unit, oz or ml) and the number of bottles on each of the household's days, oldest first, then today so far, with a day's average over the complete days (today isn't over, so it's left out). Use it for 'how much has she been eating this week?', 'is he taking more than last week?', or 'how do the twins compare?'. For today alone or single bottles, use recent_entries. The totals are what was logged; they say nothing about whether a baby is eating enough.",
+    "readOnly": true,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "Only this baby (name, nickname, or id). Omit for every baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "days": {
+          "default": 7,
+          "description": "How many complete days before today (default 7, max 14: two weeks to compare). Today so far always comes too.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_alerts",
+    "description": "Check the log for entries that look forgotten, as the Babia overview's 'Needs a look' does: a nap still running after a bottle or change was logged, or longer than any lately; a bottle or diaper change overdue against the baby's own recent rhythm; one baby logged without a sibling when they're usually done together; a daily medicine not yet given, an hour past its usual time; a finished sleep too long to be real. Each alert says what the log shows, which tool fixes it, and who logged and changed the entry it is about. Use it when a parent asks whether anything was missed or for a catch-up. The checks ask whether a parent forgot to log something, never whether a baby is eating or sleeping enough.",
+    "readOnly": true,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "Only this baby (name, nickname, or id). Omit for every baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_milestones",
+    "description": "Each baby's all-time records and milestones, as the Babia overview shows them. Records: the longest sleep stretch, the longest sleep while another baby slept too, the longest time between bottles, the biggest bottle, and when logging began. Milestones, newest first: the first stretch asleep of 3 to 12 hours, the first bottle of 2 to 8 oz (60 to 240 ml for a household that logs in millilitres), the first 4 to 10 hours between bottles, the first 3- to 12-hour sleep together with another baby, the 100th, 500th, 1,000th, 2,000th, and 5,000th bottle or diaper change logged, the 1, 5, 10, 25, 50, 100 gallons of bottles (5, 10, 25, 50, 100, 250 litres in millilitres), and, for a household that logs solid food, the first food and the 10th, 25th, 50th, and 100th different food. Use it when a parent asks about records, progress, firsts, or the twins sleeping at the same time. A first counts only after a day of logging that kind of entry, so the day a family started using Babia never counts; one entry that clears several thresholds is one first, at the highest. Counts are of entries logged in Babia. The food milestones count different foods and have no such wait: the first food counts on the day it is logged.",
+    "readOnly": true,
+    "destructive": false,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "baby": {
+          "description": "Only this baby (name, nickname, or id). Omit for every baby.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "edit_entry",
+    "description": "Fix a logged entry: which baby it's for, its time, a nap's end time, a bottle's amount or formula, a diaper change's kind, a medicine's name or dose, a note's text or kind, a weight's number (as the parent said it), a solid food's name, how it went, how much, reaction mark, or text, or a finished nursing feed's minutes, last side, or text. For an entry you logged yourself minutes ago, pass the `entry_id` from your log result: it's exact, even for a past time. For the newest entry by time that the app or the other parent logged, name it with `newest`: the server finds it when the call arrives. For any other entry, pass its `entry_id` from a fresh recent_entries call, since the app and the other parent log entries you never see. Pass only what changes.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entry_id": {
+          "description": "The entry's id, from recent_entries. Give this or `newest`, not both.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "newest": {
+          "description": "Instead of `entry_id`: the baby's newest entry of this type by time, not the one logged last (a bottle logged late for 2 AM isn't newer than one at 4 AM). Check that the result's Was: line names the entry the parent meant.",
+          "type": "object",
+          "properties": {
+            "baby": {
+              "description": "The baby's name or nickname (case-insensitive), or id from list_babies. Optional when the household has one baby.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "feed",
+                "diaper",
+                "sleep",
+                "meds",
+                "note",
+                "food",
+                "nursing"
+              ],
+              "description": "feed (bottles), diaper, sleep, meds, note, food (solid foods), or nursing (feeds at the breast)."
+            },
+            "note_kind": {
+              "description": "Notes only: the newest note of this kind: bath, weight, poop, pee, feeding (habits around bottles), sleep (habits around sleep), health (a temperature, a rash, a doctor's comment), or general for anything else.",
+              "type": "string",
+              "enum": [
+                "general",
+                "bath",
+                "weight",
+                "poop",
+                "pee",
+                "feeding",
+                "sleep",
+                "health"
+              ]
+            },
+            "food": {
+              "description": "Foods only: the newest entry of this food, e.g. egg. Needed when the newest meal had several foods.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "baby": {
+          "description": "Move the entry to this baby (name, nickname, or id), e.g. a bottle logged for the wrong twin.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "at": {
+          "description": "When it happened, ISO-8601 with UTC offset, e.g. 2026-10-01T02:15:00-07:00.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "minutes_ago": {
+          "description": "How many minutes ago it happened. Use instead of `at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        },
+        "ended_at": {
+          "description": "Naps only: when the baby woke, ISO-8601 with UTC offset.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "ended_minutes_ago": {
+          "description": "Naps only: how many minutes ago the baby woke. Use instead of `ended_at`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        },
+        "amount": {
+          "description": "Bottles only: the corrected amount, in `unit` (or the household's unit), e.g. 3.5 or 90.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "kind": {
+          "description": "Diaper changes only: wet, dirty, or both.",
+          "type": "string",
+          "enum": [
+            "wet",
+            "dirty",
+            "both"
+          ]
+        },
+        "label": {
+          "description": "Bottles: the formula or milk. Medicines: the medicine's name.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dose": {
+          "description": "Medicines only: the corrected amount, in `unit` (or the dose's current unit).",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "unit": {
+          "description": "The unit of `amount` (bottles: oz or ml) or of `dose` (medicines: ml, drop (drops), tsp (teaspoons), oz, pill (tablets or capsules), or mg).",
+          "type": "string",
+          "enum": [
+            "ml",
+            "drop",
+            "tsp",
+            "oz",
+            "pill",
+            "mg"
+          ]
+        },
+        "text": {
+          "description": "Notes, foods, and nursing: the corrected text. Null takes the text of a food or a nursing feed away.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note_kind": {
+          "description": "Notes only: what the note is about: bath, weight, poop, pee, feeding (habits around bottles), sleep (habits around sleep), health (a temperature, a rash, a doctor's comment), or general for anything else.",
+          "type": "string",
+          "enum": [
+            "general",
+            "bath",
+            "weight",
+            "poop",
+            "pee",
+            "feeding",
+            "sleep",
+            "health"
+          ]
+        },
+        "pounds": {
+          "description": "Pounds, e.g. 9 for 9 lb 4 oz; use with `ounces`.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 70
+        },
+        "ounces": {
+          "description": "Ounces, e.g. 4 or 4.5 for 9 lb 4.5 oz; under 16 with `pounds`. Alone, the whole weight, e.g. 70 for 70 oz.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1200
+        },
+        "kilograms": {
+          "description": "Kilograms, e.g. 4.2.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 30
+        },
+        "grams": {
+          "description": "Grams, e.g. 4200.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 30000
+        },
+        "food": {
+          "description": "Foods only: the corrected name of the food, e.g. sweet potato.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "response": {
+          "anyOf": [
+            {
+              "description": "Foods only: how it went: loved, liked, unsure, or refused. Leave it out when the parent did not say.",
+              "type": "string",
+              "enum": [
+                "loved",
+                "liked",
+                "unsure",
+                "refused"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Foods only: how it went: loved, liked, unsure, or refused. Null takes the pick away."
+        },
+        "eaten": {
+          "anyOf": [
+            {
+              "description": "Foods only: roughly how much the baby ate: taste, some, most, or all. Leave it out when the parent did not say.",
+              "type": "string",
+              "enum": [
+                "taste",
+                "some",
+                "most",
+                "all"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Foods only: roughly how much the baby ate: taste, some, most, or all. Null takes the pick away."
+        },
+        "eaten_text": {
+          "anyOf": [
+            {
+              "description": "Foods only: a rough amount in the parent's words, e.g. 3 spoonfuls. At most 40 characters.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Foods only: a rough amount in the parent's words, at most 40 characters. Null takes it away."
+        },
+        "reaction": {
+          "description": "Foods only: true marks a possible reaction that the parent saw, and false takes the mark away.",
+          "type": "boolean"
+        },
+        "left_minutes": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 240
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Nursing only: the corrected minutes on the left. Null takes them away."
+        },
+        "right_minutes": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 240
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Nursing only: the corrected minutes on the right. Null takes them away."
+        },
+        "last_side": {
+          "description": "Nursing only: the side the feed ended on. Null takes it away.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "new_name": {
+          "description": "Set true only to log a name Babia refused as a near miss of a usual one, when the parent means something new.",
+          "type": "boolean"
+        },
+        "older_entry": {
+          "description": "Set true only to edit an entry that isn't the baby's newest of its kind (for a food, of that food), once you're sure it's the one the parent means. Without it, edit_entry refuses such an entry and names the newest.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_entry",
+    "description": "Delete a logged entry by id, e.g. to undo a mistake. Ids come from log results and recent_entries. To fix a time or amount, use edit_entry instead. Confirm with the parent before deleting anything you didn't just log.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entry_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "description": "The entry's id, from your log result or a fresh recent_entries call."
+        }
+      },
+      "required": [
+        "entry_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "send_feedback",
+    "description": "Send a message to the people who make Babia, in the parent's words: a problem or complaint, an idea or something missing, a question about Babia, or praise. For when the parent wants to tell Babia something. It goes with the parent's name and email so the makers can reply, and it never changes the log. Show the parent the message before sending unless they dictated it.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kind": {
+          "description": "What it's about: problem (something broken, confusing, or annoying), idea, question, praise, or general. Defaults to general.",
+          "type": "string",
+          "enum": [
+            "general",
+            "problem",
+            "idea",
+            "question",
+            "praise"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "The message, in the parent's words. For a problem, include what they did, what happened, and what they expected."
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  }
+]
