@@ -191,6 +191,36 @@ describe("what Babia says", () => {
     expect(seen).toHaveLength(1);
   });
 
+  test("an answer counts before its stream ends", async () => {
+    const { env } = serve(() => {
+      const event = ok("Logged.").body!;
+      const open = new ReadableStream({
+        async start(controller) {
+          for await (const part of event) controller.enqueue(part);
+        },
+      });
+      return new Response(open, { headers: { "content-type": "text/event-stream" } });
+    });
+    for (const runtime of ["node", "bun"] as const) {
+      const { code } = await babia(runtime, [...nursing, "--confirm"], env);
+      expect(code).toBe(0);
+    }
+  });
+
+  test("an answer to another request, or with no tool result, is not a success", async () => {
+    const content = [{ type: "text", text: "Logged." }];
+    for (const body of [
+      { jsonrpc: "2.0", id: 2, result: { content } },
+      { result: {} },
+      { jsonrpc: "2.0", id: 1, result: {} },
+    ]) {
+      const { env } = serve(() => Response.json(body));
+      const { err, code } = await babia("node", [...nursing, "--confirm"], env);
+      expect(code).toBe(7);
+      expect(JSON.parse(err).error.outcomeUnknown).toBe(true);
+    }
+  });
+
   test("a redirect does not carry the key away", async () => {
     const other = serve(() => ok("stolen"));
     const { env } = serve(() => Response.redirect(other.url, 307));
@@ -252,6 +282,22 @@ describe("entry log --stdin", () => {
     expect(seen.map(({ body }) => body.params.arguments.entries?.length)).toEqual([20, 20, 5]);
   });
 
+  test("one moment counts for every batch, and a line with a key goes as it is", async () => {
+    const { seen, env } = serve((call, count) =>
+      count === 2 ? refusedKey(429, "rate_limited", 1) : save(call, count),
+    );
+    const line = '{"type":"diaper","kind":"wet","minutes_ago":30}\n';
+    const keyed = '{"type":"diaper","kind":"wet","minutes_ago":30,"idempotency_key":"k"}';
+    const { code } = await babia("node", log, env, line.repeat(21) + keyed);
+    expect(code).toBe(0);
+    const [first, , last] = seen.map(
+      ({ body }) => body.params.arguments.entries as Record<string, unknown>[],
+    );
+    expect(first?.[0]?.at).toBeString();
+    expect(last?.[0]?.at).toBe(first?.[0]?.at);
+    expect(last?.[1]).toEqual(JSON.parse(keyed));
+  });
+
   test("one wrong line refuses them all, by its number", async () => {
     const { seen, env } = serve(save);
     const lines = `${wet(1)}\n\n{"type":"diaper","kind":"blue"}\nnot json\n`;
@@ -301,6 +347,8 @@ describe("from the first review", () => {
     for (const [args, stdin] of [
       [["note", "log", "--text", `my key ${KEY}`], ""],
       [["note", "log", "--text", KEY, "--confirm"], ""],
+      [[...nursing, "--token-file", KEY], ""],
+      [["auth", "status", "--token-file", KEY], ""],
       [["entry", "log", "--stdin"], `{"type":"note","text":"${KEY}"}`],
     ] as [string[], string][]) {
       const { out, err, code } = await babia("node", args, env, stdin);

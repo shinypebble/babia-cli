@@ -8,6 +8,7 @@ import { CliError, EXIT } from "./errors.ts";
  */
 const DEFAULT_URL = "https://api.babia.app/mcp";
 const PROTOCOL_VERSION = "2025-06-18";
+const REQUEST_ID = 1;
 const TIMEOUT_MS = 30_000;
 /** The server's own words for a fault, as opposed to a refusal. */
 const TOOL_FAILED_TEXT = "Babia couldn't complete that just now. Try again.";
@@ -63,27 +64,48 @@ interface RpcMessage {
   error?: { message?: string; data?: { reason?: string; retryAfter?: number } };
 }
 
-/** The JSON-RPC answer, from a JSON body or from a stream of events. */
-export function readAnswer(body: string, contentType: string): RpcMessage | null {
-  const texts = contentType.includes("text/event-stream")
-    ? body.split(/\r?\n\r?\n/).map((event) =>
-        event
+/** The answer to the CLI's one request, if `text` holds it. A refused key has a null id. */
+function ours(text: string): RpcMessage | null {
+  let message: RpcMessage | null;
+  try {
+    message = JSON.parse(text) as RpcMessage | null;
+  } catch {
+    // Not JSON: a page from something between here and Babia.
+    return null;
+  }
+  if (message?.error) return message.id === REQUEST_ID || message.id === null ? message : null;
+  return message?.id === REQUEST_ID && Array.isArray(message.result?.content) ? message : null;
+}
+
+/**
+ * The JSON-RPC answer, from a JSON body or from a stream of events. A stream
+ * can stay open after the answer, so this does not wait for its end.
+ */
+export async function readAnswer(answer: Response): Promise<RpcMessage | null> {
+  if (!answer.headers.get("content-type")?.includes("text/event-stream") || !answer.body)
+    return ours(await answer.text());
+  const reader = answer.body.getReader();
+  const decoder = new TextDecoder();
+  let waiting = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      waiting += done ? "\n\n" : decoder.decode(value, { stream: true });
+      const events = waiting.split(/\r?\n\r?\n/);
+      waiting = events.pop() ?? "";
+      for (const event of events) {
+        const data = event
           .split(/\r?\n/)
           .filter((line) => line.startsWith("data:"))
-          .map((line) => line.slice(5).replace(/^ /, ""))
-          .join("\n"),
-      )
-    : [body];
-  for (const text of texts) {
-    if (!text.trim()) continue;
-    try {
-      const message = JSON.parse(text) as RpcMessage | null;
-      if (message && (message.result || message.error)) return message;
-    } catch {
-      // Not JSON: a page from something between here and Babia.
+          .map((line) => line.slice(5).replace(/^ /, ""));
+        const message = ours(data.join("\n"));
+        if (message) return message;
+      }
+      if (done) return null;
     }
+  } finally {
+    void reader.cancel().catch(() => {});
   }
-  return null;
 }
 
 /**
@@ -125,14 +147,14 @@ export async function callTool(
     );
   }
   let answer: Response;
-  let body: string;
+  let message: RpcMessage | null;
   try {
     answer = await fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id: 1,
+        id: REQUEST_ID,
         method: "tools/call",
         params: { name, arguments: input },
       }),
@@ -140,7 +162,7 @@ export async function callTool(
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    body = await answer.text();
+    message = await readAnswer(answer);
   } catch (error) {
     const { cause, code, name: kind } = error as Error & { code?: string };
     const why = (cause as { code?: string } | undefined)?.code ?? code ?? kind;
@@ -151,7 +173,6 @@ export async function callTool(
       String(why),
     );
   }
-  const message = readAnswer(body, answer.headers.get("content-type") ?? "");
   const said = message?.error?.message;
   const reason = message?.error?.data?.reason;
   if (answer.status === 401)
@@ -179,7 +200,8 @@ export async function callTool(
       said ?? "The request was refused before it reached Babia, or the key may not do this.",
       "If a proxy or a firewall is in use, allow api.babia.app.",
     );
-  if (!answer.ok || !message) throw unavailable(said ?? `Babia answered with ${answer.status}.`);
+  if (!answer.ok) throw unavailable(said ?? `Babia answered with ${answer.status}.`);
+  if (!message) throw unavailable("The answer did not come from Babia, or it was cut off.");
   const text = (message.result?.content ?? [])
     .map((part) => part.text ?? "")
     .filter(Boolean)

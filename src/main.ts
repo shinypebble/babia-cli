@@ -32,8 +32,8 @@ function hideKeys(text: string): string {
 function refuseKeys(input: unknown): void {
   if (JSON.stringify(input).search(KEYS) !== -1)
     throw usage(
-      "Nothing was sent, because the input has an API key in it.",
-      "Take the key out of the input. The CLI reads it from BABIA_TOKEN or --token-file.",
+      "Nothing was sent, because there is an API key on the command line or in the input.",
+      "Take the key out. The CLI reads it from BABIA_TOKEN, or from the file that --token-file names.",
     );
 }
 
@@ -140,9 +140,15 @@ function range(numbers: number[]): string {
 async function saveLines(command: Command, lines: Line[], token: string): Promise<void> {
   const saved: unknown[] = [];
   const texts: string[] = [];
+  // One moment for the whole import, also if a later batch waits for the limit.
+  // An entry with a key goes out as it is: Babia compares it with the saved one,
+  // so a changed time would refuse the same file the second time.
+  const now = new Date();
   for (let start = 0; start < lines.length; start += BATCH) {
     const batch = lines.slice(start, start + BATCH);
-    const input = { entries: batch.map(({ entry }) => entry) };
+    const input = {
+      entries: batch.map(({ entry }) => (entry.idempotency_key ? entry : pinTimes(entry, now))),
+    };
     let answer: ToolAnswer | undefined;
     for (let waits = 0; !answer; waits++) {
       try {
@@ -190,6 +196,8 @@ async function run(command: Command, args: string[]): Promise<void> {
   if (globals.json) asJson = true;
   if (globals.help) return void process.stdout.write(`${commandHelp(command)}\n`);
   const { tool } = command;
+  // --token-file takes a path. A key in its place would be shown by a preview.
+  refuseKeys(globals.tokenFile ?? "");
   if (globals.stdin && tool.name !== "log_entries")
     throw usage("Only entry log reads --stdin.", "Use the flags, or --input -.");
   if (globals.input !== undefined && (globals.stdin || Object.keys(fields).length))
@@ -235,6 +243,7 @@ async function auth(verb: string, args: string[]): Promise<void> {
   if (globals.json) asJson = true;
   if (globals.help) return void process.stdout.write(`${mainHelp()}\n`);
   noDryRun(globals);
+  refuseKeys(globals.tokenFile ?? "");
   if (verb === "login") {
     const token = (await readStdin("Pipe the key: `pbpaste | babia auth login`.")).trim();
     if (!token) throw usage("There is no key on stdin.", "Pipe the key to `babia auth login`.");
