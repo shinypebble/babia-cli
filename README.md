@@ -1,5 +1,8 @@
 # babia
 
+[![npm](https://img.shields.io/npm/v/babia)](https://www.npmjs.com/package/babia)
+[![CI](https://github.com/shinypebble/babia-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shinypebble/babia-cli/actions/workflows/ci.yml?query=branch%3Amain)
+
 The command line for [Babia](https://babia.app), the shared baby log. It is
 made for scripts, imports, and AI agents that have a shell.
 
