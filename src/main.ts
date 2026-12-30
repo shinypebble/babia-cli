@@ -22,7 +22,7 @@ function print(json: unknown, text: string): void {
 }
 
 /** A Babia key is `babia_` and 64 letters. This also finds one that was cut, and no idempotency_key. */
-const KEYS = /babia_[A-Za-z]{32,}/g;
+const KEYS = /babia_[A-Za-z]{12,}/g;
 
 /** No message may show a key, also not one that was typed in the wrong place. */
 function hideKeys(text: string): string {

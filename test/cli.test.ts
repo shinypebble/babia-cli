@@ -167,7 +167,7 @@ describe("what Babia says", () => {
   });
 
   test("a key in the wrong place is not repeated", async () => {
-    for (const key of [KEY, KEY.slice(0, 50)]) {
+    for (const key of [KEY, KEY.slice(0, 20)]) {
       const { err, code } = await babia("node", [...nursing, key]);
       expect(code).toBe(2);
       expect(err).toContain("[API key]");
