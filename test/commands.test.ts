@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import pkg from "../package.json";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pinTimes, readCommand, waited } from "../src/args.ts";
@@ -131,4 +132,13 @@ test("a terminal shows why each line is wrong", () => {
 test("only a Node that knows the proxy variable is told to set it", () => {
   const known = ["22.4.1", "22.20.0", "22.21.0", "23.11.0", "24.0.0", "26.1.0"];
   expect(known.filter(knowsProxyVariable)).toEqual(["22.21.0", "24.0.0", "26.1.0"]);
+});
+
+test("the documents name the package as npm does", async () => {
+  for (const file of ["README.md", "SKILL.md"]) {
+    const text = await Bun.file(file).text();
+    const named = [...text.matchAll(/(?:bun x --bun|npx --yes|install -g) ([\w@/-]+)/g)];
+    expect(named.length).toBeGreaterThan(1);
+    for (const [, name] of named) expect(name).toBe(pkg.name);
+  }
 });

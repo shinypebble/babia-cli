@@ -110,7 +110,7 @@ describe("a write without --confirm", () => {
 
   test("names npx if the CLI was started with it", async () => {
     const { out } = await babia("node", nursing, { npm_command: "exec" });
-    expect(JSON.parse(out).confirm).toStartWith("npx --yes babia nursing log ");
+    expect(JSON.parse(out).confirm).toStartWith("npx --yes babia-cli nursing log ");
   });
 });
 
@@ -422,8 +422,8 @@ describe("from the first review", () => {
     const env = { npm_command: "exec", npm_config_user_agent: "bun/1.5.0 npm/? node/v24" };
     const start = async (runtime: "node" | "bun") =>
       JSON.parse((await babia(runtime, nursing, env)).out).confirm;
-    expect(await start("bun")).toStartWith("bun x --bun babia nursing log ");
-    expect(await start("node")).toStartWith("bun x babia nursing log ");
+    expect(await start("bun")).toStartWith("bun x --bun babia-cli nursing log ");
+    expect(await start("node")).toStartWith("bun x babia-cli nursing log ");
   });
 
   test("a preview pins the times inside a list of entries", async () => {

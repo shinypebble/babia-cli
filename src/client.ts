@@ -1,6 +1,7 @@
 import http from "node:http";
 import pkg from "../package.json";
 import { CliError, EXIT } from "./errors.ts";
+import { WITH_BUN } from "./run.ts";
 
 /**
  * `api.babia.app` serves only `/mcp`. Some assistants keep a key for that host
@@ -56,7 +57,7 @@ export function useProxy(): void {
   else
     proxyHint = `This version of Node ignores HTTPS_PROXY: ${
       known ? "set NODE_USE_ENV_PROXY=1, " : ""
-    }run \`bun x --bun babia\`, or use Node 24.14 or later.`;
+    }run \`${WITH_BUN}\`, or use Node 24.14 or later.`;
 }
 
 export interface ToolAnswer {

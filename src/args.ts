@@ -1,6 +1,7 @@
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { type Command, type Flag, flagsOf, GLOBAL_FLAGS } from "./commands.ts";
 import { usage } from "./errors.ts";
+import { WITH_BUN, WITH_BUN_ON_NODE, WITH_NPX } from "./run.ts";
 
 export interface Globals {
   confirm: boolean;
@@ -75,8 +76,8 @@ export function program(env: NodeJS.ProcessEnv = process.env): string {
   // Bun sets npm_command too, so it comes first. Only --bun can read the keychain.
   // `bun x`, not `bunx`: some machines, such as Muse's, have no `bunx` program.
   if (env.npm_config_user_agent?.startsWith("bun/"))
-    return process.versions.bun ? "bun x --bun babia" : "bun x babia";
-  return env.npm_command === "exec" ? "npx --yes babia" : "babia";
+    return process.versions.bun ? WITH_BUN : WITH_BUN_ON_NODE;
+  return env.npm_command === "exec" ? WITH_NPX : "babia";
 }
 
 /** The exact command that saves this change. */

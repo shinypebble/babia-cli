@@ -1,5 +1,5 @@
 {
-  "name": "babia",
+  "name": "babia-cli",
   "version": "0.1.0",
   "description": "The command line for Babia, the shared baby log. Made for scripts and AI agents.",
   "keywords": [

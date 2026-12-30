@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { CliError, EXIT, usage } from "./errors.ts";
+import { WITH_BUN } from "./run.ts";
 
 const ITEM = { service: "babia-cli", name: "api-key" };
-const HOW =
-  "Set BABIA_TOKEN, pass --token-file, or run `bun x --bun babia auth login`. A parent makes a key at https://babia.app/settings#account, under API keys.";
+const HOW = `Set BABIA_TOKEN, pass --token-file, or run \`${WITH_BUN} auth login\`. A parent makes a key at https://babia.app/settings#account, under API keys.`;
 
 /** The system's keychain. Only Bun reads it; Node has no such API. */
 function keychain() {
@@ -49,7 +49,7 @@ function needKeychain() {
   if (store) return store;
   throw usage(
     "Node cannot use the system's keychain.",
-    "Run `bun x --bun babia`, or use BABIA_TOKEN or --token-file.",
+    `Run \`${WITH_BUN}\`, or use BABIA_TOKEN or --token-file.`,
   );
 }
 

@@ -1,18 +1,18 @@
 # babia
 
-[![npm](https://img.shields.io/npm/v/babia)](https://www.npmjs.com/package/babia)
+[![npm](https://img.shields.io/npm/v/babia-cli)](https://www.npmjs.com/package/babia-cli)
 [![CI](https://github.com/shinypebble/babia-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shinypebble/babia-cli/actions/workflows/ci.yml?query=branch%3Amain)
 
 The command line for [Babia](https://babia.app), the shared baby log. It is
 made for scripts, imports, and AI agents that have a shell.
 
 ```sh
-bun x --bun babia --help
+bun x --bun babia-cli --help
 ```
 
 It runs with [Bun](https://bun.sh), and it has no dependencies to install.
-`bunx` is the same as `bun x`. Without Bun, use `npx --yes babia` with Node 22.4
-or later.
+`bunx` is the same as `bun x`. Without Bun, use `npx --yes babia-cli` with Node
+22.4 or later. After `npm install -g babia-cli`, the command is `babia`.
 
 ## Set up
 
@@ -22,9 +22,9 @@ or later.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;
-   - the system's keychain: `pbpaste | bun x --bun babia auth login`. Only Bun
+   - the system's keychain: `pbpaste | bun x --bun babia-cli auth login`. Only Bun
      can read the keychain, and Node cannot.
-3. Run `bun x --bun babia auth status`.
+3. Run `bun x --bun babia-cli auth status`.
 
 A key can read, change, and delete the entries of your family. Keep it secret.
 The CLI sends it only to `api.babia.app`. For a test, `BABIA_URL` can name
@@ -32,7 +32,8 @@ The CLI sends it only to `api.babia.app`. For a test, `BABIA_URL` can name
 
 ## Use
 
-These examples leave out `bun x --bun`.
+The examples say `babia` for short. With no install, write
+`bun x --bun babia-cli` in its place.
 
 ```sh
 babia baby list
