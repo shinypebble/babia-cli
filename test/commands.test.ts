@@ -32,6 +32,13 @@ test("help names a field for --input as JSON does", () => {
   expect(commandHelp(findCommand("household update")!)).toContain("(--input only) ozPresets");
 });
 
+test("help lists the choices of a field that can be null", () => {
+  expect(commandHelp(findCommand("baby update")!)).toMatch(
+    /--sex <string> +One of: female, male\./,
+  );
+  expect(commandHelp(findCommand("entry edit")!)).toMatch(/--last-side .*One of: left, right\./);
+});
+
 test("every command has help", () => {
   for (const name of Object.keys(COMMANDS)) {
     expect(mainHelp()).toContain(name);

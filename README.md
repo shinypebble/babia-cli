@@ -13,7 +13,9 @@ or later.
 
 ## Set up
 
-1. Make an API key in the Babia app, under Settings, Account, API keys.
+1. Make an API key at <https://babia.app/settings#account>, under API keys. An
+   agent with a browser can do this for a parent who asks for it: [SKILL.md](SKILL.md)
+   has the steps.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;

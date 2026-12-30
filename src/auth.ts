@@ -3,7 +3,7 @@ import { CliError, EXIT, usage } from "./errors.ts";
 
 const ITEM = { service: "babia-cli", name: "api-key" };
 const HOW =
-  "Set BABIA_TOKEN, pass --token-file, or run `bun x --bun babia auth login`. A parent makes a key in Babia, under Settings, Account, API keys.";
+  "Set BABIA_TOKEN, pass --token-file, or run `bun x --bun babia auth login`. A parent makes a key at https://babia.app/settings#account, under API keys.";
 
 /** The system's keychain. Only Bun reads it; Node has no such API. */
 function keychain() {
@@ -76,7 +76,7 @@ export async function forgetToken(): Promise<boolean> {
       EXIT.auth,
       "no_keychain",
       "The keychain did not open, so the key may still be there.",
-      "Unlock the keychain and try again, or revoke the key in Babia, under Settings, Account, API keys.",
+      "Unlock the keychain and try again, or revoke the key at https://babia.app/settings#account, under API keys.",
     );
   }
 }

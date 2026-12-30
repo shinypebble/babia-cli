@@ -65,10 +65,15 @@ ${EXITS}`;
 }
 
 function flagRow({ field, flag, kind, required, schema }: Flag): [string, string] {
-  const values = schema.enum ? ` One of: ${schema.enum.join(", ")}.` : "";
+  // A field that can be null keeps its choices, and at times its help, inside `anyOf`.
+  const parts = [schema, ...(schema.anyOf ?? [])];
+  const choices = parts.flatMap((part) => part.enum ?? []);
+  const values = choices.length > 0 ? `One of: ${choices.join(", ")}.` : "";
+  const help = parts.find((part) => part.description)?.description ?? "";
   const name = kind === null ? `(--input only) ${field}` : `--${flag}`;
   const type = kind === null || kind === "boolean" ? "" : ` <${kind}>`;
-  return [`${name}${type}`, `${required ? "Required. " : ""}${schema.description ?? ""}${values}`];
+  const words = [required ? "Required." : "", help, values].filter((part) => part !== "");
+  return [`${name}${type}`, words.join(" ")];
 }
 
 export function commandHelp(command: Command): string {
