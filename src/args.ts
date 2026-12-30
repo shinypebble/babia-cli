@@ -135,9 +135,13 @@ const MOST_MINUTES_AGO = 10_080;
 export function waited(entry: Record<string, unknown>, minutes: number): Record<string, unknown> {
   if (minutes === 0 || entry.idempotency_key !== undefined) return entry;
   const moved = { ...entry };
-  for (const ago of ["minutes_ago", "ended_minutes_ago"])
-    if (typeof moved[ago] === "number")
-      moved[ago] = Math.min((moved[ago] as number) + minutes, MOST_MINUTES_AGO);
+  const given = ["minutes_ago", "ended_minutes_ago"].filter(
+    (ago) => typeof moved[ago] === "number",
+  );
+  // Both ends of a nap move by the same minutes, so its length stays.
+  const oldest = Math.max(0, ...given.map((ago) => moved[ago] as number));
+  const by = Math.min(minutes, MOST_MINUTES_AGO - oldest);
+  for (const ago of given) moved[ago] = (moved[ago] as number) + by;
   if (moved.at === undefined && moved.minutes_ago === undefined && moved.type !== "nursing")
     moved.minutes_ago = minutes;
   return moved;

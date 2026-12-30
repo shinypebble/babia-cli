@@ -98,6 +98,11 @@ test("a wait moves no entry, and an entry with a key stays as it is", () => {
     minutes_ago: 2,
   });
   expect(waited({ type: "diaper", minutes_ago: 10_080 }, 2).minutes_ago).toBe(10_080);
+  expect(waited({ type: "nap", minutes_ago: 10_079, ended_minutes_ago: 10_000 }, 3)).toEqual({
+    type: "nap",
+    minutes_ago: 10_080,
+    ended_minutes_ago: 10_001,
+  });
   const at = { type: "diaper", kind: "wet", at: "2026-01-05T15:00:00-06:00" };
   const keyed = { type: "diaper", kind: "wet", minutes_ago: 5, idempotency_key: "k" };
   for (const same of [at, keyed, { type: "nursing", left_minutes: 5 }])
