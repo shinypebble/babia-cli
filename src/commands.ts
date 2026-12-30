@@ -79,9 +79,9 @@ export const COMMANDS: Record<string, { tool: string; summary: string }> = {
     tool: "log_note",
     summary: "Log a note, for example a bath or a temperature.",
   },
-  "entry log": {
+  "entry import": {
     tool: "log_entries",
-    summary: "Log many entries from JSONL on stdin.",
+    summary: "Save many entries at once from a file or a report (JSONL on stdin).",
   },
   "entry list": {
     tool: "recent_entries",
@@ -175,7 +175,7 @@ export const GLOBAL_FLAGS = {
   },
   stdin: {
     type: "boolean",
-    help: "Only entry log: read JSONL from stdin, one entry on each line.",
+    help: "Only entry import: read JSONL from stdin, one entry on each line.",
   },
   json: {
     type: "boolean",

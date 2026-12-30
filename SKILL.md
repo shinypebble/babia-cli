@@ -82,11 +82,11 @@ babia entry delete --entry-id <id> --confirm
 
 ## Many entries at once
 
-`babia entry log --stdin` reads JSONL, one entry on each line. `babia schema
-entry log` has the fields.
+`babia entry import --stdin` reads JSONL, one entry on each line. `babia schema
+entry import` has the fields.
 
 ```sh
-babia entry log --stdin --confirm <<'JSONL'
+babia entry import --stdin --confirm <<'JSONL'
 {"type":"bottle","amount":3,"unit":"oz","at":"2026-01-05T09:10:00-06:00","idempotency_key":"daycare-2026-01-05-1"}
 {"type":"nursing","left_minutes":10,"at":"2026-01-05T12:00:00-06:00","idempotency_key":"daycare-2026-01-05-2"}
 JSONL

@@ -10,9 +10,9 @@ const EXAMPLES: Record<string, string[]> = {
   "diaper log": ["babia diaper log --baby Ada --kind wet --confirm"],
   "food log": [`babia food log --input '{"foods":[{"name":"avocado"}]}' --confirm`],
   "baby add": [`babia baby add --input '{"babies":[{"name":"Ada"}]}' --confirm`],
-  "entry log": [
-    "babia entry log --stdin --confirm < report.jsonl",
-    `printf '%s\\n' '{"type":"diaper","kind":"wet","minutes_ago":30}' | babia entry log --stdin --confirm`,
+  "entry import": [
+    "babia entry import --stdin --confirm < report.jsonl",
+    `printf '%s\\n' '{"type":"diaper","kind":"wet","minutes_ago":30}' | babia entry import --stdin --confirm`,
   ],
   "entry list": ["babia entry list --hours 24", "babia entry list --type nursing"],
   "entry edit": ["babia entry edit --entry-id <id> --left-minutes 12 --confirm"],
@@ -81,7 +81,7 @@ export function commandHelp(command: Command): string {
   const flags = flagsOf(tool).map(flagRow);
   const globals = Object.entries(GLOBAL_FLAGS)
     .filter(([flag]) => !(tool.readOnly && (flag === "confirm" || flag === "dry-run")))
-    .filter(([flag]) => flag !== "stdin" || name === "entry log")
+    .filter(([flag]) => flag !== "stdin" || name === "entry import")
     .map(([flag, { help, type }]): [string, string] => [
       `--${flag}${type === "string" ? " <string>" : ""}`,
       help,

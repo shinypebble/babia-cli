@@ -269,14 +269,14 @@ describe("the key", () => {
   });
 });
 
-describe("entry log --stdin", () => {
+describe("entry import --stdin", () => {
   const wet = (count: number) =>
     Array.from({ length: count }, (_, index) =>
       JSON.stringify({ type: "diaper", kind: "wet", minutes_ago: index }),
     ).join("\n");
   const save: Answer = ({ body }) =>
     ok("Logged.", { entries: body.params.arguments.entries?.map((_, id) => ({ id })) });
-  const log = ["entry", "log", "--stdin", "--confirm"];
+  const log = ["entry", "import", "--stdin", "--confirm"];
 
   test("sends batches of 20", async () => {
     const { seen, env } = serve(save);
@@ -351,9 +351,9 @@ describe("entry log --stdin", () => {
 
   test("without --confirm it sends nothing", async () => {
     const { seen, env } = serve(save);
-    const { out, code } = await babia("node", ["entry", "log", "--stdin"], env, wet(2));
+    const { out, code } = await babia("node", ["entry", "import", "--stdin"], env, wet(2));
     expect(code).toBe(4);
-    expect(JSON.parse(out).confirm).toBe("babia entry log --stdin --confirm");
+    expect(JSON.parse(out).confirm).toBe("babia entry import --stdin --confirm");
     expect(seen).toHaveLength(0);
   });
 });
@@ -366,7 +366,7 @@ describe("from the first review", () => {
       [["note", "log", "--text", KEY, "--confirm"], ""],
       [[...nursing, "--token-file", KEY], ""],
       [["auth", "status", "--token-file", KEY], ""],
-      [["entry", "log", "--stdin"], `{"type":"note","text":"${KEY}"}`],
+      [["entry", "import", "--stdin"], `{"type":"note","text":"${KEY}"}`],
     ] as [string[], string][]) {
       const { out, err, code } = await babia("node", args, env, stdin);
       expect(code).toBe(2);
@@ -390,11 +390,16 @@ describe("from the first review", () => {
     for (const idempotency_key of ids) {
       const { seen, env } = serve(() => ok("Logged.", { entries: [{}] }));
       const entry = { type: "diaper", kind: "wet", idempotency_key };
-      const args = ["entry", "log", "--stdin", "--confirm"];
+      const args = ["entry", "import", "--stdin", "--confirm"];
       const { code } = await babia("node", args, env, JSON.stringify(entry));
       expect(code).toBe(0);
       expect(seen[0]?.body.params.arguments.entries).toEqual([entry]);
-      const preview = await babia("node", ["entry", "log", "--stdin"], env, JSON.stringify(entry));
+      const preview = await babia(
+        "node",
+        ["entry", "import", "--stdin"],
+        env,
+        JSON.stringify(entry),
+      );
       expect(preview.code).toBe(4);
       expect(preview.out).toContain(`"${idempotency_key}"`);
     }
@@ -423,7 +428,7 @@ describe("from the first review", () => {
 
   test("a preview pins the times inside a list of entries", async () => {
     const entry = { type: "nap", minutes_ago: 90, ended_minutes_ago: 30 };
-    const args = ["entry", "log", "--input", JSON.stringify({ entries: [entry] })];
+    const args = ["entry", "import", "--input", JSON.stringify({ entries: [entry] })];
     const { out, code } = await babia("node", args);
     expect(code).toBe(4);
     const [{ input }] = JSON.parse(out).changes;
@@ -445,9 +450,9 @@ describe("from the first review", () => {
     expect(await message(["entry", "delete", "--entry-id", crypto.randomUUID()])).not.toContain(
       note,
     );
-    expect(await message(["entry", "log", "--stdin"], '{"type":"diaper","kind":"wet"}')).toContain(
-      note,
-    );
+    expect(
+      await message(["entry", "import", "--stdin"], '{"type":"diaper","kind":"wet"}'),
+    ).toContain(note);
   });
 
   test("help and the guide answer where an agent looks for them", async () => {

@@ -97,9 +97,9 @@ function missing(entry: unknown): string[] {
     .map((field) => `Needs "${field}" for ${entry.type}.`);
 }
 
-/** The entries of `entry log --stdin`. One wrong line refuses them all. */
+/** The entries of `entry import --stdin`. One wrong line refuses them all. */
 async function readLines(command: Command): Promise<Line[]> {
-  const text = await readStdin("Pipe JSONL to entry log --stdin, one entry on each line.");
+  const text = await readStdin("Pipe JSONL to entry import --stdin, one entry on each line.");
   const schema = command.tool.inputSchema.properties?.entries?.items;
   if (!schema) throw new Error("the tool list has no schema for an entry");
   const lines: Line[] = [];
@@ -121,7 +121,7 @@ async function readLines(command: Command): Promise<Line[]> {
   if (wrong.length)
     throw usage(
       `Nothing was sent. Wrong lines: ${wrong.map(({ line }) => line).join(", ")}.`,
-      "Correct those lines and send them all again. `babia schema entry log` has the fields.",
+      "Correct those lines and send them all again. `babia schema entry import` has the fields.",
       { lines: wrong },
     );
   if (!lines.length) throw usage("There are no entries on stdin.", "Send one entry on each line.");
@@ -251,7 +251,7 @@ async function run(command: Command, args: string[]): Promise<void> {
   // --token-file takes a path. A key in its place would be shown by a preview.
   refuseKeys(globals.tokenFile ?? "");
   if (globals.stdin && tool.name !== "log_entries")
-    throw usage("Only entry log reads --stdin.", "Use the flags, or --input -.");
+    throw usage("Only entry import reads --stdin.", "Use the flags, or --input -.");
   if (globals.input !== undefined && (globals.stdin || Object.keys(fields).length))
     throw usage("--input is the whole input.", "Use --input, --stdin, or the flags, not two.");
 

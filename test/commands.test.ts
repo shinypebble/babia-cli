@@ -77,8 +77,8 @@ test("the commands in the documents are real", () => {
     const input = globals.input === undefined ? fields : JSON.parse(globals.input);
     expect([name, problems(command.tool.inputSchema, input)]).toEqual([name, []]);
   }
-  const entry = findCommand("entry log")!.tool.inputSchema.properties!.entries!.items!;
-  const lines = [...texts, commandHelp(findCommand("entry log")!)].flatMap(
+  const entry = findCommand("entry import")!.tool.inputSchema.properties!.entries!.items!;
+  const lines = [...texts, commandHelp(findCommand("entry import")!)].flatMap(
     (text) => text.match(/\{"type":[^\n']*\}/g) ?? [],
   );
   expect(lines.length).toBeGreaterThan(2);

@@ -36,7 +36,7 @@ babia baby list
 babia nursing log --left-minutes 10 --right-minutes 5 --confirm
 babia bottle log --amount 3 --unit oz --minutes-ago 20 --confirm
 babia entry list --hours 24
-babia entry log --stdin --confirm < report.jsonl
+babia entry import --stdin --confirm < report.jsonl
 ```
 
 Each command is one tool of Babia's MCP server, and its flags come from the
