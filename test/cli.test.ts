@@ -167,7 +167,7 @@ describe("what Babia says", () => {
   });
 
   test("a key in the wrong place is not repeated", async () => {
-    for (const key of [KEY, KEY.slice(0, 20)]) {
+    for (const key of [KEY, KEY.slice(0, 40)]) {
       const { err, code } = await babia("node", [...nursing, key]);
       expect(code).toBe(2);
       expect(err).toContain("[API key]");
@@ -394,6 +394,9 @@ describe("from the first review", () => {
       const { code } = await babia("node", args, env, JSON.stringify(entry));
       expect(code).toBe(0);
       expect(seen[0]?.body.params.arguments.entries).toEqual([entry]);
+      const preview = await babia("node", ["entry", "log", "--stdin"], env, JSON.stringify(entry));
+      expect(preview.code).toBe(4);
+      expect(preview.out).toContain(`"${idempotency_key}"`);
     }
   });
 
