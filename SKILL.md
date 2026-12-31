@@ -33,9 +33,8 @@ The commands below say `babia` for short, so write
   a command or a flag that is in this guide.
 - Do not write `@latest` in each command. Bun then asks the npm registry every
   time, which is slower, and many commands at once wait for each other.
-- The package is one file. It has no dependencies, and nothing runs when it is
-  installed. To make sure of the second for later versions too, add
-  `--ignore-scripts` after `bun x`.
+- The package has no dependencies, and nothing runs when it is installed. To make
+  sure of the second for later versions too, add `--ignore-scripts` after `bun x`.
 - For a job that runs with nobody watching, pin a version that you know:
   `@shinypebbletech/babia@<version>`. Add the version to a printed `confirm`
   command too. A pinned command gets no fixes until you change the number.
