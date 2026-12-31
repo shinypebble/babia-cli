@@ -87,12 +87,13 @@ test("keys are ones log_entries takes, each its own, also for records that say t
 test("what the parser does not know stops the import, with the line and no words of the parent", () => {
   for (const [from, to, reason] of [
     ['"Baby First"', '"Potty"', "unknown type"],
-    ['"Formula","","",', '"Juice","","",', 'unknown bottle type "Juice"'],
+    ['"Formula","","",', '"Juice","","",', "unknown bottle type"],
     ['"3.5","FLOZ"', '"3.5","CUP"', 'cannot read the unit of "Formula Volume"'],
     ['"3.5","FLOZ"', '"","CUP"', 'cannot read the unit of "Formula Volume"'],
     ['"9.9375","LB"', '"","G"', 'cannot read the unit of "Weight"'],
     ['"2026-10-01 07:30:05"', '"2026-10-01 08:30:05"', "two different times"],
-    ['"Gas Drop, 0.3 (ML)"', '"Gas Drop, 0.3 (PUFF)"', 'unknown dose unit "PUFF"'],
+    ['"Gas Drop, 0.3 (ML)"', '"Gas Drop, 0.3 (PUFF)"', "unknown dose unit"],
+    ['"Gas Drop, 0.3 (ML)"', '"Gas Drop, 0.3 (toString)"', "unknown dose unit"],
     ['"Gas Drop, 0.3 (ML)"', '"Gas Drop, 1 (ML)\nVitamin D, 2 (ML)"', "more than one medicine"],
     ['"Gas Drop, 0.3 (ML)"', '"Gas Drop, 0.001 (ML)"', "no dose that Babia takes"],
     ['"Gas Drop, 0.3 (ML)"', `"${"x".repeat(81)}, 1 (ML)"`, "medicine's name is too long"],

@@ -172,6 +172,8 @@ function nursingOf(
     ...(side === "left then right" ? { last_side: "right" as const } : {}),
     ...(side === "right then left" ? { last_side: "left" as const } : {}),
     ...(source.lastSide ? { last_side: source.lastSide } : {}),
+    // With no minutes, Babia cannot tell the side by itself.
+    ...(last && nursed === 0 ? { last_side: last } : {}),
     // Each side is rounded, so a minute more or less is no pause.
     ...(total !== undefined && Math.abs(total - nursed) > 1
       ? { text: `${total} min in total` }

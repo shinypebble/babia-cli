@@ -4,7 +4,7 @@
  * One file holds everything: a header row, then one row for each record. The
  * first columns belong to every record. The others name their record type in
  * brackets, for example `[Bottle Feed] Formula Volume`. The layout comes from
- * a real export of December 2026.
+ * the exports of December 2026.
  *
  * Each time comes twice: as the clock showed it, with its zone, and as epoch
  * milliseconds. The epoch value is the one that counts, and a row where the
@@ -16,7 +16,7 @@
  */
 
 import { BOTTLE_LIMITS } from "./map.ts";
-import { ParseError } from "./parse-error.ts";
+import { lookup, ParseError } from "./parse-error.ts";
 import type { Amount, BreastSide, NeutralEntry, ParsedExport, SourceRef } from "./types.ts";
 
 interface Row {
@@ -190,7 +190,7 @@ class Record_ {
     try {
       shown = clockAt(ms, zone);
     } catch {
-      this.fail(`unknown time zone "${zone}"`);
+      this.fail("unknown time zone");
     }
     if (shown !== clock) this.fail(`"${clockColumn}" and its epoch are two different times`);
     return Math.floor(ms / 1000) * 1000;
@@ -258,7 +258,7 @@ function bottleOf(record: Record_): Omit<Bottle, "at" | "id" | "source"> {
       if (breastMilk || formula || name) record.fail("a milk's volume and no milk type");
       return { kind: "bottle", milk: "unknown", ...plain };
     default:
-      return record.fail(`unknown bottle type "${type}"`);
+      return record.fail("unknown bottle type");
   }
 }
 
@@ -308,7 +308,12 @@ function measure(record: Record_, column: string): string | undefined {
   return `${column} ${value} ${unit}`;
 }
 
-const MEDICINE_UNITS = { ML: "ml", OZ: "oz", TSP: "tsp", MG: "mg" } as const;
+const MEDICINE_UNITS: Record<string, "ml" | "oz" | "tsp" | "mg"> = {
+  ML: "ml",
+  OZ: "oz",
+  TSP: "tsp",
+  MG: "mg",
+};
 
 function entriesOf(record: Record_, source: SourceRef): NeutralEntry[] {
   const start = record.time(START, EPOCH);
@@ -353,8 +358,8 @@ function entriesOf(record: Record_, source: SourceRef): NeutralEntry[] {
     }
     case "Diaper": {
       const type = record.own("Type");
-      const diaperKind = DIAPER_KINDS[type ?? ""];
-      if (!diaperKind) return record.fail(`unknown diaper type "${type ?? ""}"`);
+      const diaperKind = lookup(DIAPER_KINDS, type);
+      if (!diaperKind) return record.fail("unknown diaper type");
       const [color, texture, detail] = [
         record.own("Dirty Color"),
         record.own("Dirty Texture"),
@@ -398,8 +403,8 @@ function entriesOf(record: Record_, source: SourceRef): NeutralEntry[] {
       // "Name, 2.5 (ML)": the dose is part of the name's cell.
       const dosed = /^(.+), (\d+(?:\.\d+)?) \(([^()]+)\)$/.exec(text);
       if (!dosed) return [{ ...base, kind: "medicine", medicine: text }];
-      const doseUnit = MEDICINE_UNITS[dosed[3] as keyof typeof MEDICINE_UNITS];
-      if (!doseUnit) return record.fail(`unknown dose unit "${dosed[3]}"`);
+      const doseUnit = lookup(MEDICINE_UNITS, dosed[3]);
+      if (!doseUnit) return record.fail("unknown dose unit");
       const dose = Number(dosed[2]);
       // Babia would refuse these, and that would stop an import half way.
       if (dosed[1]!.length > MAX_NAME)

@@ -202,7 +202,7 @@ saved entry in a private file, because `entry delete-many` needs them.
 
 ## Confirm
 
-A write without `--confirm` sends nothing. It prints the change with the exact
+A write without `--confirm` saves nothing. It prints the change with the exact
 command that saves it, and exits with 4. If the parent already told you exactly
 what to log, use `--confirm` at once. In every other case, show the parent the
 change, and wait for their yes before you confirm it:
@@ -229,7 +229,9 @@ every 30 seconds reaches it too.
 
 - Each command that asks Babia is one call, also `auth status` and a call that
   fails. `entry import` makes one for each 20 entries, and `entry list --all` at
-  least one for each 200. `entry import --from` needs both, and its plan has `calls`. Help, `schema`, `agent`, and a write without `--confirm` make none.
+  least one for each 200. `entry import --from` reads Babia first with three calls or more, also without
+  `--confirm`, and `calls` in its plan counts only the calls that save. Help,
+  `schema`, `agent`, and every other write without `--confirm` make none.
 - Keep the answer of `baby list`. Read all babies with one `entry list`, whose
   `alerts` are those of `alert list`. Do not ask in a loop. For many entries, use
   `entry import`.

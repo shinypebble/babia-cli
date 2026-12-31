@@ -144,7 +144,7 @@ function readFiles({ from, files, tz, dropRepeats: drop }: ImportOptions): Recor
       const { file, line, problem } = error;
       throw usage(
         `Nothing was sent. The reader for ${APPS[from!]} does not know ${file}, line ${line}: ${problem}.`,
-        "It never guesses. Report the problem at https://github.com/shinypebble/babia-cli/issues, without the file and without the parent's words. Or read the export yourself and send its entries with `babia entry import --stdin`.",
+        "It never guesses. Report the problem at https://github.com/shinypebble/babia-cli/issues, without the file, its name, and the parent's words. Or read the export yourself and send its entries with `babia entry import --stdin`.",
         { file, line },
       );
     }
@@ -265,6 +265,18 @@ const named = <T>(all: T[]) => ({
   ...(all.length > NAMED ? { more: true } : {}),
 });
 
+type Skip = Extract<Plan["actions"][number], { action: "skip" }>;
+
+const differing = (skips: Skip[]) =>
+  named(
+    skips.flatMap(({ item, existingId, differs }) =>
+      differs ? [{ at: item.entry.at, type: nameOf(item.entry), id: existingId, differs }] : [],
+    ),
+  );
+
+const unmatched = (entries: BabiaEntry[]) =>
+  named(entries.map((entry) => ({ at: entry.at, type: nameInBabia(entry), id: entry.id })));
+
 function describePlan(records: Records, mapped: Mapped, plan: Plan) {
   const { entries } = records;
   const of = (action: Plan["actions"][number]["action"]) =>
@@ -295,14 +307,8 @@ function describePlan(records: Records, mapped: Mapped, plan: Plan) {
       ),
     ),
     inBabiaAlready: skipped.length,
-    differs: named(
-      skipped.flatMap(({ item, existingId, differs }) =>
-        differs ? [{ at: item.entry.at, type: nameOf(item.entry), id: existingId, differs }] : [],
-      ),
-    ),
-    onlyInBabia: named(
-      plan.onlyInBabia.map((entry) => ({ at: entry.at, type: nameInBabia(entry), id: entry.id })),
-    ),
+    differs: differing(skipped),
+    onlyInBabia: unmatched(plan.onlyInBabia),
     notMoved: {
       ...counts(mapped.unsupported.map(({ source: { kind }, reason }) => `${kind}: ${reason}`)),
       ...(longBottles ? { "ends of bottles: Babia keeps when a bottle began": longBottles } : {}),
@@ -375,7 +381,7 @@ function warnings(plan: Described, dropped: boolean, household: Household): stri
       ? "The first nursing feed turns on Nursing in the Babia app, if it is off."
       : "",
     plan.calls > 50
-      ? `The import needs ${plan.calls} calls of the 500 that a key has in a day, and it waits for the minute limit by itself.`
+      ? `To save, the import needs ${plan.calls} calls of the 500 that a key has in a day, and it waits for the minute limit by itself.`
       : "",
   ].filter(Boolean);
 }
@@ -391,7 +397,9 @@ async function saveBatch(
   call: Call,
   undo: UndoList,
   batch: SentItem[],
-): Promise<{ saved: number; before: string[] }> {
+  /** The ids that Babia had before this run, and those that a run before it noted. */
+  had: { now: Set<string>; earlier: Set<string> },
+): Promise<{ saved: number; others: number; before: string[] }> {
   const { content } = undo;
   const keys = new Set(batch.map(({ key }) => key));
   const others = (content.unanswered ?? []).filter(({ key }) => !keys.has(key));
@@ -420,7 +428,8 @@ async function saveBatch(
   // import's: a parent can have changed it since, and an undo would delete it.
   // After a send with no answer, nobody can say which send made an entry, so
   // one that is not as it was sent is only named.
-  const result = { saved: 0, before: [] as string[] };
+  // `before` has the ids that Babia had, and `others` counts those of another list.
+  const result = { saved: 0, others: 0, before: [] as string[] };
   for (const [i, { key, entry }] of batch.entries()) {
     const there = sent.answer[i]!;
     const record: SavedRecord = { key, entryId: there.id, at: entry.at, type: entry.type };
@@ -432,12 +441,17 @@ async function saveBatch(
       (resent &&
         there.babyId === content.babyId &&
         !content.there?.includes(there.id) &&
+        !had.now.has(there.id) &&
         isAsSent(entry, there));
+    // An entry that a run before this one sent can be in Babia since then.
+    const sentBefore = tried.some((each) => each.key === key);
+    const known = !resent || (sentBefore ? had.earlier : had.now).has(there.id);
     if (mine) content.saved.push(record);
-    else if (resent && !content.unsure?.some(({ entryId }) => entryId === there.id))
+    else if (!known && !content.unsure?.some(({ entryId }) => entryId === there.id))
       (content.unsure ??= []).push(record);
     if (mine) result.saved++;
     else result.before.push(there.id);
+    if (!mine && known) result.others++;
   }
   undo.settle(others);
   undo.save();
@@ -456,7 +470,11 @@ function stopped(
   return new CliError(
     exitCode,
     code,
-    `${error.message}\nThe import stopped. ${plural(saved, "entry is", "entries are")} saved, and ${left} ${left === 1 ? "is" : "are"} left.`,
+    `${error.message}\nThe import stopped. ${
+      isUnknown(error)
+        ? `${plural(saved, "entry is", "entries are")} saved for sure. The last call had ${batch.length}, and nobody knows yet if Babia saved them. ${left - batch.length} did not go out.`
+        : `${plural(saved, "entry is", "entries are")} saved, and ${left} ${left === 1 ? "is" : "are"} left.`
+    }`,
     exitCode === EXIT.refused
       ? "Read the message. Babia counts from 1 in each call, and `call` names the lines of the export in that order. Correct the reason, or ask the parent, and run the same command again."
       : exitCode === EXIT.auth
@@ -516,7 +534,8 @@ export async function importExport(
   const existing = await readBabia(call, token, baby.id, ats);
   if (undo.findUnsure(existing) && write) undo.save();
   const imported = new Map(content.saved.map(({ key, entryId }) => [key, entryId]));
-  const plan = planImport(mapped.items, existing, imported, records.entries[0]!.at);
+  const until = ats.reduce((a, b) => (Date.parse(a) > Date.parse(b) ? a : b));
+  const plan = planImport(mapped.items, existing, imported, records.entries[0]!.at, until);
   const described = describePlan(records, mapped, plan);
   const head = {
     app,
@@ -563,46 +582,55 @@ export async function importExport(
       blocked: described.blocked,
     });
   const create = plan.actions.flatMap(({ action, item }) => (action === "create" ? [item] : []));
-  if (create.length)
-    content.there = [...new Set([...(content.there ?? []), ...idsBeside(create, existing)])];
   // What no record was taken for yet, to look at again for a displaced one.
   const free = new Map(existing.map((entry) => [entry.id, entry]));
   for (const each of plan.actions) if (each.action !== "create") free.delete(each.existingId);
-  // The entry of Babia that each skipped record was taken for.
-  const skipped = new Map<string, ImportItem[]>();
-  for (const each of plan.actions)
-    if (each.action === "skip")
-      skipped.set(each.existingId, [...(skipped.get(each.existingId) ?? []), each.item]);
+  // The records that were taken for each entry of Babia.
+  const skipped = new Map<string, Skip[]>();
+  const skip = (each: Skip) =>
+    skipped.set(each.existingId, [...(skipped.get(each.existingId) ?? []), each]);
+  for (const each of plan.actions) if (each.action === "skip") skip(each);
+  const had = {
+    now: new Set(existing.map(({ id }) => id)),
+    earlier: new Set(content.there),
+  };
   let saved = 0;
   let before = 0;
-  for (let next = create, total = create.length; next.length;) {
+  let answered = 0;
+  let total = create.length;
+  for (let next = create; next.length;) {
+    content.there = [...new Set([...(content.there ?? []), ...idsBeside(next, existing)])];
     const displaced: ImportItem[] = [];
     for (const batch of batches(next)) {
       try {
-        const done = await saveBatch(call, undo, batch);
+        const done = await saveBatch(call, undo, batch, had);
         saved += done.saved;
-        before += done.before.length;
+        before += done.others;
+        answered += batch.length;
         // Babia knows by its key that an entry is this record. So a record that
         // was taken for it, because it looks the same, is not in Babia yet.
         for (const id of done.before) {
-          displaced.push(...(skipped.get(id) ?? []));
+          displaced.push(...(skipped.get(id) ?? []).map(({ item }) => item));
           skipped.delete(id);
           free.delete(id);
         }
       } catch (error) {
-        throw stopped(error, { batch, saved, left: total - saved - before, path });
+        throw stopped(error, { batch, saved, left: total - answered, path });
       }
     }
     const again = planImport(displaced, [...free.values()], new Map(), records.entries[0]!.at);
     next = [];
     for (const each of again.actions)
       if (each.action === "create") next.push(each.item);
-      else {
+      else if (each.action === "skip") {
         free.delete(each.existingId);
-        skipped.set(each.existingId, [...(skipped.get(each.existingId) ?? []), each.item]);
+        skip(each);
       }
     total += next.length;
   }
+  // Without the records that turned out to be new.
+  const skips = [...skipped.values()].flat();
+  const inBabiaAlready = skips.length;
   const unsure = content.unsure ?? [];
   const has = content.saved.length + unsure.length + (content.unanswered ?? []).length > 0;
   return {
@@ -611,6 +639,9 @@ export async function importExport(
       command,
       data: {
         ...head,
+        inBabiaAlready,
+        differs: differing(skips),
+        onlyInBabia: unmatched(plan.onlyInBabia.filter(({ id }) => free.has(id))),
         undoList: has ? path : null,
         saved,
         savedBefore: before,
@@ -628,7 +659,7 @@ export async function importExport(
         : {}),
     },
     text: [
-      `Saved ${plural(saved, "entry", "entries")} in ${baby.name}'s log. ${described.inBabiaAlready + before} were there before.`,
+      `Saved ${plural(saved, "entry", "entries")} in ${baby.name}'s log. ${inBabiaAlready + before} were there before.`,
       ...(before
         ? [
             `${plural(before, "entry was", "entries were")} saved by an earlier import with another list. An undo with this list leaves them.`,
@@ -671,12 +702,15 @@ const UNDO: ImportOptions = {
 };
 
 /** Delete every entry of the list, the newest first. Each leaves the list when it is gone. */
-async function deleteSaved(call: Call, undo: UndoList): Promise<{ deleted: number; gone: number }> {
+async function deleteSaved(
+  call: Call,
+  undo: UndoList,
+): Promise<{ deleted: number; gone: number; unclear: number }> {
   const { content } = undo;
-  const done = { deleted: 0, gone: 0 };
+  const done = { deleted: 0, gone: 0, unclear: 0 };
   while (content.saved.length) {
     const ids = [...new Set(content.saved.slice(-MAX_BATCH).map(({ entryId }) => entryId))];
-    const { answer } = await repeatedly(async () => {
+    const { answer, resent } = await repeatedly(async () => {
       const { deleted, alreadyDeleted } = (await call("delete_entries", { entry_ids: ids })) as {
         deleted?: { id?: string }[];
         alreadyDeleted?: string[];
@@ -687,7 +721,8 @@ async function deleteSaved(call: Call, undo: UndoList): Promise<{ deleted: numbe
       return { alreadyDeleted };
     });
     const gone = answer.alreadyDeleted.length;
-    done.gone += gone;
+    // After a send with no answer, that send or a parent deleted them.
+    done[resent ? "unclear" : "gone"] += gone;
     done.deleted += ids.length - gone;
     content.saved = content.saved.filter(({ entryId }) => !ids.includes(entryId));
     undo.save();
@@ -755,7 +790,7 @@ export async function undoImport(options: ImportOptions, token: string): Promise
     );
   let total: Awaited<ReturnType<typeof deleteSaved>>;
   try {
-    if (content.unanswered) {
+    if (content.unanswered?.length) {
       const ats = content.unanswered.map(({ entry }) => entry.at);
       undo.findUnsure(await readBabia(call, token, content.babyId, ats));
       undo.save();
@@ -791,12 +826,17 @@ export async function undoImport(options: ImportOptions, token: string): Promise
       data: {
         deleted: total.deleted,
         deletedBefore: total.gone,
+        ...(total.unclear ? { deletedByUndoOrBefore: total.unclear } : {}),
         ...(notFound.length ? { notFound } : {}),
         ...(unsure.length ? { unsure, undoList: path } : {}),
       },
     },
     text: [
-      `Deleted ${plural(total.deleted, "entry", "entries")}. ${total.gone} were deleted before.`,
+      `Deleted ${plural(total.deleted, "entry", "entries")}. ${total.gone} were deleted before.${
+        total.unclear
+          ? ` ${total.unclear} more are gone. A call got no answer, so this undo or a parent deleted them.`
+          : ""
+      }`,
       ...(notFound.length
         ? [
             `${plural(notFound.length, "entry", "entries")} got no answer when they were sent, and are not in Babia as they were sent. The first is a ${notFound[0]!.type} of ${notFound[0]!.at}.`,

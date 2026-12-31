@@ -182,7 +182,8 @@ function differences(entry: BatchEntry, existing: BabiaEntry): string[] {
           `${entry.amount} ${entry.unit}`,
           existing.amount === null ? null : `${existing.amount} ${existing.amountUnit}`,
         );
-      if (!same(existing.label, entry.label)) differ(`"${entry.label}"`, `"${existing.label}"`);
+      if (!same(existing.label, entry.label))
+        differ(`"${entry.label}"`, existing.label && `"${existing.label}"`);
       break;
     case "diaper":
       if (existing.diaperKind !== entry.kind) differ(entry.kind, existing.diaperKind);
@@ -214,7 +215,12 @@ function differences(entry: BatchEntry, existing: BabiaEntry): string[] {
           Math.abs(existing.doseAmount - entry.dose) > 0.005 ||
           existing.doseUnit !== entry.unit)
       )
-        differ(`${entry.dose} ${entry.unit}`, `${existing.doseAmount} ${existing.doseUnit}`);
+        differ(
+          `${entry.dose} ${entry.unit}`,
+          existing.doseAmount === null
+            ? null
+            : [existing.doseAmount, existing.doseUnit].filter(Boolean).join(" "),
+        );
       break;
     case "weight": {
       // Babia keeps whole grams.
@@ -284,13 +290,15 @@ function isBlocked(entry: BatchEntry, { type, at, endedAt, nursing }: BabiaEntry
 /**
  * What to do with each item. `imported` has the ids that earlier runs saved, by
  * key. `existing` can start before `from`, the time of the export's first
- * record. An entry from before it counts only if it is still in progress.
+ * record. An entry from before it, or from after `until`, counts only if it is
+ * still in progress.
  */
 export function planImport(
   items: ImportItem[],
   existing: BabiaEntry[],
   imported: Map<string, string>,
   from: string,
+  until?: string,
 ): Plan {
   // An entry imported from a record that the parent changed since (a memo
   // added, then a new export) is free to match that record's new version.
@@ -370,7 +378,11 @@ export function planImport(
   });
   const mine = new Set(imported.values());
   const onlyInBabia = existing.filter(
-    (e) => !taken.has(e.id) && !mine.has(e.id) && minute(e.at) >= minute(from),
+    (e) =>
+      !taken.has(e.id) &&
+      !mine.has(e.id) &&
+      minute(e.at) >= minute(from) &&
+      (until === undefined || minute(e.at) <= minute(until)),
   );
   const blocked = actions.flatMap(({ action, item }) => {
     const by = action === "create" && existing.find((e) => isBlocked(item.entry, e));

@@ -21,7 +21,7 @@
  *
  * A Korean export has the same layout with Korean labels, which `KOREAN_TYPES`
  * and `KOREAN_FIELDS` turn into one set of names. The Korean labels come from
- * a real export of December 2026.
+ * the exports of December 2026.
  *
  * Strict on purpose: an unknown type or field label is an error quoting the
  * line, never a guess. Mangling a family's history silently is the one
@@ -30,7 +30,7 @@
 
 import { crc32, inflateRawSync } from "node:zlib";
 import { momentsOf, type WallTime } from "./timezone.ts";
-import { ParseError } from "./parse-error.ts";
+import { lookup, ParseError } from "./parse-error.ts";
 import type { AmountUnit, BreastSide, NeutralEntry, ParsedExport, SourceRef } from "./types.ts";
 
 const SEPARATOR = /^={10,}$/;
@@ -117,14 +117,13 @@ function parseAmount(file: string, field: Field): { amount: number; unit: Amount
   const m = /^([\d.]+) \((fl_oz|ml|oz)\)$/.exec(field.value);
   const amount = Number(m?.[1]);
   if (!m || !(amount > 0))
-    fail(file, field.line, field.text, `cannot read amount "${field.value}" (want "120 (ml)")`);
+    fail(file, field.line, field.text, 'cannot read the amount (want "120 (ml)")');
   return { amount, unit: m[2] === "ml" ? "ml" : "oz" };
 }
 
 function parseMinutes(file: string, field: Field): number {
   const m = /^(\d+) \((?:min|분)\)$/.exec(field.value);
-  if (!m)
-    fail(file, field.line, field.text, `cannot read duration "${field.value}" (want "39 (min)")`);
+  if (!m) fail(file, field.line, field.text, 'cannot read the duration (want "39 (min)")');
   return Number(m[1]);
 }
 
@@ -158,8 +157,8 @@ function readFields(file: string, block: Block): Fields {
     const colon = text.indexOf(": ");
     if (colon < 0) fail(file, line, text, 'expected "Label: value"');
     const label = text.slice(0, colon).trim();
-    const name = KOREAN_FIELDS[label] ?? label;
-    if (map.has(name)) fail(file, line, text, `duplicate field "${label}"`);
+    const name = lookup(KOREAN_FIELDS, label) ?? label;
+    if (map.has(name)) fail(file, line, text, "the same field twice");
     map.set(name, { value: text.slice(colon + 2).trim(), line, text });
   }
   return { map, ...(memo ? { memo } : {}), ...(photo ? { photo } : {}) };
@@ -180,7 +179,7 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
   const fields = readFields(file, block);
   const typeField = fields.map.get("Type");
   if (!typeField) fail(file, head.line, head.text, 'block has no "Type:" line');
-  const type = KOREAN_TYPES[typeField.value] ?? typeField.value;
+  const type = lookup(KOREAN_TYPES, typeField.value) ?? typeField.value;
   const source: SourceRef = { file, line: head.line };
   const durationField = fields.map.get("Duration");
   const duration = durationField && parseMinutes(file, durationField);
@@ -236,12 +235,7 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
   const only = (...allowed: string[]) => {
     for (const [label, f] of fields.map)
       if (label !== "Type" && !allowed.includes(label))
-        fail(
-          file,
-          f.line,
-          f.text,
-          `unknown field "${label}" on Type: ${type} (known: ${allowed.join(", ") || "none"})`,
-        );
+        fail(file, f.line, f.text, `unknown field on Type: ${type}`);
   };
   const minutes = (label: string) => {
     const f = fields.map.get(label);
@@ -254,14 +248,15 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
   const durationMin = duration === undefined ? {} : { durationMin: duration };
 
   const side = /^Breastfeeding(?: \((.+)\))?$/.exec(type);
-  if (side && (side[1] === undefined || SIDES[side[1]])) {
+  const sides = lookup(SIDES, side?.[1]);
+  if (side && (side[1] === undefined || sides)) {
     only("Duration", "Left Time", "Right Time");
     const [leftMin, rightMin] = [minutes("Left Time"), minutes("Right Time")];
     return {
       ...base,
       kind: "breastfeeding",
       ...durationMin,
-      ...(side[1] ? { side: SIDES[side[1]]! } : {}),
+      ...(sides ? { side: sides } : {}),
       ...(leftMin === undefined ? {} : { leftMin }),
       ...(rightMin === undefined ? {} : { rightMin }),
     };
@@ -306,14 +301,14 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
     case "Diaper": {
       only("Diaper Kind", "Stool Color", "Duration");
       const kindField = fields.map.get("Diaper Kind");
-      const diaperKind = DIAPER_KINDS[kindField?.value ?? ""];
+      const diaperKind = lookup(DIAPER_KINDS, kindField?.value);
       if (!diaperKind) {
         const at_ = kindField ?? typeField;
         fail(file, at_.line, at_.text, `cannot read what was in the diaper`);
       }
       const color = fields.map.get("Stool Color");
       if (color && !/^[0-9A-F]{6}$/i.test(color.value))
-        fail(file, color.line, color.text, `cannot read poop color "${color.value}"`);
+        fail(file, color.line, color.text, "cannot read the poop color");
       return {
         ...base,
         kind: "diaper",
@@ -376,7 +371,7 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
       return { ...base, kind: "baby-food", food: food[0], amountText: food[1].value };
     }
     default:
-      return fail(file, typeField.line, typeField.text, `unknown Type "${typeField.value}"`);
+      return fail(file, typeField.line, typeField.text, "unknown Type");
   }
 }
 
@@ -393,7 +388,14 @@ export function parseExportText(file: string, text: string, timeZone: string): P
     const filled = block?.lines.filter(({ text }) => text.trim() !== "") ?? [];
     // A block holding only a date line is padding BabyTime emits; skip it.
     if (block && (filled.length > 1 || (filled[0] && !DATE_LINE.test(filled[0].text.trim()))))
-      entries.push(parseBlock(file, block, timeZone));
+      // An empty line can come before the date.
+      entries.push(
+        parseBlock(
+          file,
+          { ...block, lines: block.lines.slice(block.lines.indexOf(filled[0]!)) },
+          timeZone,
+        ),
+      );
     block = undefined;
   };
   lines.forEach((raw, i) => {
@@ -440,7 +442,7 @@ export function mergeExports(exports_: ParsedExport[]): NeutralEntry[] {
   return merged.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** The most text an export can hold: 1,505 records take about 150 KB. */
+/** The most text an export can hold: 1,500 records take about 150 KB. */
 const MAX_TEXT = 64 * 1024 * 1024;
 
 /** Read the .txt inside a BabyTime .zip (stored or deflated): the oldest-first one of two. */

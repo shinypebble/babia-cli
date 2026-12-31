@@ -187,13 +187,13 @@ describe("strictness", () => {
   test("unknown Type fails loudly, quoting the line", () => {
     expect(parse("2026-09-05 02:15 AM\nType: 수유\n====================\n")).toThrow(ParseError);
     expect(parse("2026-09-05 02:15 AM\nType: 수유\n====================\n")).toThrow(
-      /unknown Type "수유"/,
+      /unknown Type\n.*수유/,
     );
   });
 
   test("unknown field on a known Type fails", () => {
     expect(parse("2026-09-05 02:15 AM\nType: Pee\nColor: yellow\n====================\n")).toThrow(
-      /unknown field "Color"/,
+      /unknown field on Type: Pee/,
     );
   });
 
@@ -203,7 +203,7 @@ describe("strictness", () => {
         "2026-09-05 02:15 AM\nType: Pumped Milk\nPumped Milk Total Amount(ml): some (ml)\n" +
           "====================\n",
       ),
-    ).toThrow(/cannot read amount/);
+    ).toThrow(/cannot read the amount/);
   });
 
   test("a Korean diaper with an unknown kind fails", () => {
@@ -359,4 +359,39 @@ test("a damaged zip is refused, also if its size is right", () => {
   zip[at] = "0".charCodeAt(0);
   zip[at + 1] = "9".charCodeAt(0);
   expect(() => parseBabytime("activity_Mina_202609.zip", zip, TZ)).toThrow(/damaged/);
+});
+
+test("a problem never quotes the parent, because the CLI prints it", () => {
+  const block = (...lines: string[]) =>
+    ["2026-09-05 02:15 AM", ...lines, "====================", ""].join("\n");
+  for (const text of [
+    block("Type: Swim with Kim"),
+    block("Type: Pee", "Kim: Kim"),
+    block("Type: Baby Food", "Kim: 1", "Kim too: 2"),
+    block("Type: Bath", "Duration: Kim"),
+    block("Type: Medicine", "Medicine Name: Kim", "Medicine Amount(ml): Kim"),
+    block("Type: Pee", "Kim: 1", "Kim: 2"),
+  ]) {
+    let error: unknown;
+    try {
+      parseExportText("activity_Mina_202609.txt", text, TZ);
+    } catch (thrown) {
+      error = thrown;
+    }
+    expect(error).toBeInstanceOf(ParseError);
+    expect((error as ParseError).problem).not.toContain("Kim");
+  }
+});
+
+test("a word that every object knows is an unknown word", () => {
+  for (const lines of ["Type: Breastfeeding (toString)", "기록 종류: constructor"]) {
+    const text = `2026-09-05 02:15 AM\n${lines}\n====================\n`;
+    expect(() => parseExportText("activity_Mina_202609.txt", text, TZ)).toThrow(ParseError);
+  }
+});
+
+test("an empty line can come before a date", () => {
+  const text =
+    "\n2026-09-05 02:15 AM\nType: Pee\n====================\n\n2026-09-05 03:15 AM\nType: Pee\n";
+  expect(parseExportText("activity_Mina_202609.txt", text, TZ).entries).toHaveLength(2);
 });

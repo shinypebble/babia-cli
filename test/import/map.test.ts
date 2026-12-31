@@ -149,6 +149,12 @@ test("a feed whose sides nobody can know stays a note", () => {
   expect(fed({ side: "left then right", durationMin: 30, leftMin: 12 })).toEqual(
     note("Breastfed 30 min (left then right, left 12)"),
   );
+  expect(fed({ side: "left", leftMin: 0 })).toMatchObject({ type: "nursing", last_side: "left" });
+  expect(fed({ side: "left", leftMin: 0, durationMin: 25 })).toMatchObject({
+    type: "nursing",
+    last_side: "left",
+    text: "25 min in total",
+  });
   // Eight minutes on one side are no total.
   expect(fed({ side: "both", leftMin: 8 })).toEqual(note("Breastfed (both sides, left 8)"));
   expect(fed({ side: "left", leftMin: 5, rightMin: 5 })).toEqual(

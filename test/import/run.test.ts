@@ -1,4 +1,5 @@
 /** The built CLI, with the sample exports, against a made-up family. */
+import { quote } from "../../src/args.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { KEY } from "../fake.ts";
@@ -37,7 +38,7 @@ describe.each(["node", "bun"] as const)("with %s", (runtime) => {
         undoList: LIST,
       },
     });
-    expect(planned.out.confirm).toContain(`--from nara --baby ${MINA} --confirm ${FILE}`);
+    expect(planned.out.confirm).toContain(`--from nara --baby ${MINA} --confirm ${quote(FILE)}`);
     expect(home.entries).toEqual([own]);
     expect(home.files()).toEqual([]);
 
@@ -232,7 +233,8 @@ test("an undo with no answer goes on, and skips what a parent deleted", async ()
   expect([cut.code, cut.err.left]).toEqual([7, ALL]);
   home.silent = 1;
   const { out } = await home.run("node", "--undo", LIST, "--confirm");
-  expect(out.data.deleted + out.data.deletedBefore).toBe(ALL);
+  // The first call landed, and its second send found them gone.
+  expect(out.data).toEqual({ deleted: ALL - 21, deletedBefore: 1, deletedByUndoOrBefore: 20 });
   expect(home.entries).toEqual([]);
 });
 
@@ -332,8 +334,9 @@ test("a record that looks like one of an earlier import goes in too", async () =
   home.write(file, block("Memo: a lot\n"));
   await run();
   home.write(file, block("") + block("Memo: a lot\n"));
-  const { code } = await run();
+  const { code, out } = await run();
   expect(code).toBe(0);
+  expect(out.data).toMatchObject({ saved: 1, savedBefore: 1, inBabiaAlready: 1 });
   expect(home.entries.map(({ type }) => type).sort()).toEqual(["diaper", "diaper", "note"]);
 });
 
@@ -347,11 +350,64 @@ test("a displaced record is matched again before it goes in", async () => {
   await run();
   // A parent moved it to 10:00, and logged another one there.
   home.entries[0]!.at = "2026-09-05T01:00:00Z";
-  const same = { amount: 60, amountUnit: "ml", label: "Formula" };
+  const same = { amount: 90, amountUnit: "ml", label: "Formula" };
   home.add({ type: "feed", at: "2026-09-05T01:00:30Z", ...same });
   home.write(file, block("09:00") + block("10:00"));
-  expect((await run()).code).toBe(0);
+  const { code, out } = await run();
+  expect(code).toBe(0);
+  expect(out.data).toMatchObject({ differs: { count: 1 }, onlyInBabia: { count: 0 } });
   expect(home.entries).toHaveLength(2);
+});
+
+test("an entry that was there is not taken for a displaced record", async () => {
+  const home = family();
+  const block = (time: string) =>
+    `2026-09-05 ${time} AM\nType: Formula\nFormula Total Amount(ml): 60 (ml)\n====================\n`;
+  const file = "activity_Mina_202609.txt";
+  const run = (list: string) =>
+    home.run(
+      "node",
+      "--from",
+      "babytime",
+      "--tz",
+      "Asia/Seoul",
+      file,
+      "--undo-list",
+      list,
+      "--confirm",
+    );
+  home.write(file, block("09:00") + block("10:00"));
+  await run("first.json");
+  // A parent moved the first to 10:00, and the new export has a third one there.
+  home.entries[0]!.at = home.entries[1]!.at;
+  home.write(file, block("09:00") + block("10:00") + block("10:00"));
+  const before = home.entries.map(({ id }) => id);
+  // Also if the first call gets no answer: Babia had both before it.
+  home.silent = 1;
+  const { code, out } = await run("second.json");
+  expect(code).toBe(0);
+  expect(home.entries).toHaveLength(3);
+  const { saved, there } = home.readList("second.json");
+  expect(out.data).toMatchObject({ saved: 1, savedBefore: 2, inBabiaAlready: 0 });
+  expect(out.data.differs.count).toBe(0);
+  expect(there).toEqual(expect.arrayContaining(before));
+  expect(saved).toHaveLength(1);
+  expect(before).not.toContain(saved[0].entryId);
+});
+
+test("a nap in progress after the export is not a part of its time", async () => {
+  const home = family();
+  home.add({ type: "sleep", at: "2026-11-01T00:00:00Z" });
+  const { out } = await home.run("node", ...NARA);
+  expect(out.plan.onlyInBabia.count).toBe(0);
+});
+
+test("an undo reads a list that waits for no answer", async () => {
+  const home = family();
+  await home.run("node", ...NARA, "--confirm");
+  home.write(LIST, JSON.stringify({ ...home.readList(LIST), unanswered: [] }));
+  const { code, out } = await home.run("node", "--undo", LIST, "--confirm");
+  expect([code, out.data.deleted]).toEqual([0, ALL]);
 });
 
 test("another formula name is another import", async () => {

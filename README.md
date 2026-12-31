@@ -55,7 +55,7 @@ babia entry import --from nara --baby Ada export.csv
 Each command is one tool of Babia's MCP server, and its flags come from the
 schema of that tool. `babia <command> --help` lists them.
 
-A write without `--confirm` sends nothing: it prints the change and exits with 4. If stdout is not a terminal, answers are JSON. Errors go to stderr.
+A write without `--confirm` saves nothing: it prints the change and exits with 4. If stdout is not a terminal, answers are JSON. Errors go to stderr.
 
 `babia entry import --from` moves a log from BabyTime or Nara. It shows a plan
 first, skips what Babia already has, and can undo the import. For any other app, write
