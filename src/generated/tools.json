@@ -1456,6 +1456,33 @@
     }
   },
   {
+    "name": "delete_entries",
+    "description": "Delete 1 to 20 logged entries by id in one call, e.g. to undo an import. All or nothing: if the household never had one of the ids, nothing is deleted, and the refusal names every such id by its place in the list, from 1. An id that was deleted before counts as done, so after a lost answer the same call can be sent again at once. An entry that a parent put back in the meantime is deleted again, so ask first if some time has passed. Confirm with the parent before deleting anything you didn't just log.",
+    "readOnly": false,
+    "destructive": true,
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "entry_ids": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "description": "The entries' ids, from your log results or a fresh recent_entries call."
+        }
+      },
+      "required": [
+        "entry_ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "send_feedback",
     "description": "Send a message to the people who make Babia, in the parent's words: a problem or complaint, an idea or something missing, a question about Babia, or praise. For when the parent wants to tell Babia something. It goes with the parent's name and email so the makers can reply, and it never changes the log. Show the parent the message before sending unless they dictated it.",
     "readOnly": false,

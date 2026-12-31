@@ -52,7 +52,7 @@ test("every command has help", () => {
 /** The `babia` commands that a document shows, without their stdin or output file. */
 function shown(text: string): string[][] {
   const real = text.replaceAll("<id>", "00000000-0000-4000-8000-000000000000");
-  return [...real.matchAll(/^babia (\w+) (\w+)(.*)$/gm)].map(([, noun, verb, rest = ""]) => {
+  return [...real.matchAll(/^babia (\w+) ([\w-]+)(.*)$/gm)].map(([, noun, verb, rest = ""]) => {
     const command = rest.replace(/\s[<>].*$/, "");
     const words = command.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
     return [`${noun} ${verb}`, ...words.map((word) => word.replace(/^(['"])(.*)\1$/, "$2"))];

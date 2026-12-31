@@ -95,6 +95,10 @@ export const COMMANDS: Record<string, { tool: string; summary: string }> = {
     tool: "delete_entry",
     summary: "Delete an entry.",
   },
+  "entry delete-many": {
+    tool: "delete_entries",
+    summary: "Delete up to 20 entries in one call. All of them, or none.",
+  },
   "feed trends": {
     tool: "feed_trends",
     summary: "Show each baby's bottles, day by day.",

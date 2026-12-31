@@ -22,6 +22,9 @@ const EXAMPLES: Record<string, string[]> = {
   ],
   "entry edit": ["babia entry edit --entry-id <id> --left-minutes 12 --confirm"],
   "entry delete": ["babia entry delete --entry-id <id> --confirm"],
+  "entry delete-many": [
+    `babia entry delete-many --input '{"entry_ids":["<id>","<id>"]}' --confirm`,
+  ],
 };
 
 export const EXTRA_COMMANDS = {
