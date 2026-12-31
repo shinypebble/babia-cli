@@ -30,7 +30,7 @@
 
 import { crc32, inflateRawSync } from "node:zlib";
 import { momentsOf, type WallTime } from "./timezone.ts";
-import { lookup, ParseError } from "./parse-error.ts";
+import { lookup, ParseError, TooLargeError } from "./parse-error.ts";
 import type { AmountUnit, BreastSide, NeutralEntry, ParsedExport, SourceRef } from "./types.ts";
 
 const SEPARATOR = /^={10,}$/;
@@ -446,10 +446,14 @@ export function mergeExports(exports_: ParsedExport[]): NeutralEntry[] {
 }
 
 /** The most text an export can hold: 1,500 records take about 150 KB. */
-const MAX_TEXT = 64 * 1024 * 1024;
+export const MAX_TEXT = 64 * 1024 * 1024;
 
 /** Read the .txt inside a BabyTime .zip (stored or deflated): the oldest-first one of two. */
-export function unzipExportText(file: string, bytes: Uint8Array): { name: string; text: string } {
+export function unzipExportText(
+  file: string,
+  bytes: Uint8Array,
+  maxText = MAX_TEXT,
+): { name: string; text: string; /** In bytes, as in the zip. */ size: number } {
   const buf = Buffer.from(bytes);
   // End of central directory: scan back for its signature.
   let eocd = -1;
@@ -500,7 +504,8 @@ export function unzipExportText(file: string, bytes: Uint8Array): { name: string
   }
   // Only the export is opened, and no bigger than a log of many years.
   const { name, at, method, crc, packed, size } = found[0]!;
-  if (size > MAX_TEXT) fail(file, 1, name, `the text is ${size} bytes, more than ${MAX_TEXT}`);
+  if (size > maxText)
+    throw new TooLargeError(`the text is ${size} bytes, more than ${maxText}`, file, 1, name);
   inFile(at + 30);
   const dataStart = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
   inFile(dataStart + packed);
@@ -520,12 +525,14 @@ export function unzipExportText(file: string, bytes: Uint8Array): { name: string
   if (raw.length !== size)
     fail(file, 1, name, "the text does not unpack to the size the zip gives");
   if (crc32(raw) !== crc) fail(file, 1, name, "the text is damaged, so ask for the export again");
-  return { name, text: raw.toString("utf8") };
+  return { name, text: raw.toString("utf8"), size };
 }
+
+export const isZip = (name: string) => /\.zip$/i.test(name);
 
 /** One file as BabyTime sends it, a .txt or a .zip. */
 export function parseBabytime(name: string, bytes: Uint8Array, timeZone: string): ParsedExport {
-  const { name: inner, text } = /\.zip$/i.test(name)
+  const { name: inner, text } = isZip(name)
     ? unzipExportText(name, bytes)
     : { name, text: Buffer.from(bytes).toString("utf8") };
   return parseExportText(inner, text, timeZone);

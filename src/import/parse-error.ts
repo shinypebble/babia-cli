@@ -16,3 +16,6 @@ export class ParseError extends Error {
     this.name = "ParseError";
   }
 }
+
+/** The text of an export is larger than the program that reads it takes. */
+export class TooLargeError extends ParseError {}
