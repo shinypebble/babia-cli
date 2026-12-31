@@ -132,6 +132,12 @@ export interface UnreadRow {
   problem: string;
 }
 
+/** Rows of an export that a reader does not know, together if they have the same problem. */
+export interface Unread {
+  count: number;
+  entries: { type: string; problem: string; lines: number[] }[];
+}
+
 export interface ParsedExport {
   app: SourceApp;
   /** Baby name from the file or its name, "" if neither has it. The importer still asks which Babia baby. */
