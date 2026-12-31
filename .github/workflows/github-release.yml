@@ -1,0 +1,30 @@
+# Make the GitHub release of a version after an owner approved it on npm. GitHub
+# does not hear of the approval, so this looks once an hour.
+name: GitHub release
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: github-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # This job can write, so it runs no package of the project.
+      - run: scripts/github-release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

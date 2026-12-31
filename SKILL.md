@@ -188,11 +188,15 @@ JSONL yourself.
 
 For any other app, read the export yourself and use `babia entry import --stdin`.
 Send `at` with the offset of the place where the parent logged, and make each
-`idempotency_key` from the record itself, for example from its time and its type:
+`idempotency_key` from the record itself: the baby, the time, and the type. Without the
+baby, two entries of twins at the same minute get one key, and Babia refuses the
+batch. If one baby has two such records at one minute, add a number. A key has 1 to 128
+characters: plain letters, digits, and `. _ : -`. Write a name in it without spaces and
+accents:
 
 ```sh
 babia entry import --stdin <<'JSONL'
-{"type":"diaper","kind":"wet","at":"2026-01-05T09:10:00-06:00","idempotency_key":"otherapp-2026-01-05T09:10-diaper"}
+{"type":"diaper","kind":"wet","baby":"Ada","at":"2026-01-05T09:10:00-06:00","idempotency_key":"otherapp-ada-2026-01-05T09:10-diaper"}
 JSONL
 ```
 
