@@ -1,0 +1,72 @@
+# Send a new version to npm after its merge. It waits there until an owner
+# approves it with a second factor, because npm never lets a version be replaced.
+# npm trusts this repository and this file name, so no npm token is stored.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The project's code and its tools run here, without the right to publish.
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: See if the version is new
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: scripts/new-version.sh
+      - if: steps.version.outputs.new
+        run: bun install --frozen-lockfile
+      - if: steps.version.outputs.new
+        run: bun run ci
+      - if: steps.version.outputs.new
+        run: npm pack --ignore-scripts
+      - if: steps.version.outputs.new
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: "*.tgz"
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    needs: pack
+    if: needs.pack.outputs.new && github.ref == 'refs/heads/main'
+    # npm accepts this only from GitHub's own runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+      # This Node has npm 11.21, and `npm stage` needs 11.15 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - run: npm stage publish ./*.tgz --access public
+      - run: echo "Approve the version on npmjs.com, under Staged Packages, or with \`npm stage approve\`." >> "$GITHUB_STEP_SUMMARY"
