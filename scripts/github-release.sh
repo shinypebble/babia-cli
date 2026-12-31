@@ -16,7 +16,9 @@ skip() {
   failed=1
 }
 
-versions=$(curl -fsS --retry 3 "$registry/$name" | jq -r '.versions | keys_unsorted[]')
+package=$(curl -fsS --retry 3 "$registry/$name")
+versions=$(jq -r '.versions | keys_unsorted[]' <<<"$package")
+latest=$(jq -r '."dist-tags".latest' <<<"$package")
 releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
 
 while read -r version; do
@@ -48,12 +50,15 @@ while read -r version; do
 
   echo "$tag is on npm and has no release. Its commit is $commit."
   if [[ $dry == --dry-run ]]; then continue; fi
-  # A version like 1.0.0-rc.1 is never the latest release.
-  pre=
-  if [[ $version == *-* ]]; then pre=--prerelease; fi
-  gh release create "$tag" --target "$commit" --title "$version" --generate-notes ${pre:+"$pre"} \
+  # Without --latest, GitHub calls the release that was made last the latest one.
+  flags=(--latest=false)
+  if [[ $version == "$latest" ]]; then flags=(--latest); fi
+  if [[ $version == *-* ]]; then flags=(--latest=false --prerelease); fi
+  # GitHub refuses this token if a workflow file of the commit changed on main since
+  # then. No permission of the token helps, so a person makes that release.
+  gh release create "$tag" --target "$commit" --title "$version" --generate-notes "${flags[@]}" \
     --notes "On npm: https://www.npmjs.com/package/$name/v/$version" ||
-    skip "GitHub did not make the release of $version."
+    skip "GitHub did not make the release of $version. If this stays, run git fetch and scripts/github-release.sh on your own computer."
 done <<<"$versions"
 
 exit "$failed"
