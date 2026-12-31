@@ -17,7 +17,7 @@ bun x --silent --bun @shinypebbletech/babia <command>
 ```
 
 This works also where the `bunx` program is missing. Without Bun, use
-`npx --yes --no-update-notifier @shinypebbletech/babia <command>` with Node 22.4
+`npx --no-update-notifier --yes @shinypebbletech/babia <command>` with Node 22.4
 or later. Keep the quiet flags, because without them Bun and npm add their own
 lines to stderr, and the errors there are no longer JSON.
 
@@ -188,8 +188,8 @@ every 30 seconds reaches it too.
   one more time, with these changes:
   - Add the minutes that you waited to `--minutes-ago`. An entry with no time is
     saved about a minute late, and that is fine.
-  - Before an `entry edit` with `--newest`, make sure that the newest entry is
-    still the same, because the other parent can log one while you wait.
+  - Before an `entry edit` with `newest` in its `--input`, make sure that the newest
+    entry is still the same, because the other parent can log one while you wait.
   - If an import stopped, a part of it can be saved. Send only the lines in
     `failedLines` and `notSentLines`.
 - Exit code 6 with the `code` `daily_quota`: tell the parent, because the wait can

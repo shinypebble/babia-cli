@@ -142,7 +142,7 @@ test("the documents name the package as npm does", async () => {
     for (const [, name] of named) expect(name?.replace(/@latest$|@$/, "")).toBe(pkg.name);
     // Without these flags, the lines of Bun and npm break the JSON on stderr.
     for (const [run] of text.matchAll(/(?:bun x|npx) -.*?@shinypebbletech/g))
-      expect(run).toMatch(/^(bun x --silent --bun|npx --yes --no-update-notifier) @/);
+      expect(run).toMatch(/^(bun x --silent --bun|npx --no-update-notifier --yes) @/);
   }
 });
 

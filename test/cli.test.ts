@@ -113,7 +113,7 @@ describe("a write without --confirm", () => {
   test("names npx if the CLI was started with it", async () => {
     const { out } = await babia("node", nursing, { npm_command: "exec" });
     expect(JSON.parse(out).confirm).toStartWith(
-      "npx --yes --no-update-notifier @shinypebbletech/babia nursing log ",
+      "npx --no-update-notifier --yes @shinypebbletech/babia nursing log ",
     );
   });
 });

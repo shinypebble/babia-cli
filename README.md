@@ -13,7 +13,7 @@ bun x --silent --bun @shinypebbletech/babia --help
 It runs with [Bun](https://bun.sh), and it has no dependencies to install.
 Nothing runs when it is installed. `bunx` is the same as `bun x`, and `--silent`
 keeps Bun's own lines out of stderr. Without Bun, use
-`npx --yes --no-update-notifier @shinypebbletech/babia` with Node 22.4 or later. After
+`npx --no-update-notifier --yes @shinypebbletech/babia` with Node 22.4 or later. After
 `npm install -g @shinypebbletech/babia`, the command is `babia`.
 
 `babia --version` prints the version. Bun looks for a new one once a day. To get it
