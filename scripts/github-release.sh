@@ -6,6 +6,10 @@
 set -euo pipefail
 
 dry=${1:-}
+if [[ $# -gt 1 || ($# -eq 1 && $dry != --dry-run) ]]; then
+  echo "Usage: github-release.sh [--dry-run]" >&2
+  exit 2
+fi
 name=$(jq -r .name package.json)
 registry=https://registry.npmjs.org
 failed=0
@@ -16,6 +20,7 @@ skip() {
   failed=1
 }
 
+git fetch --quiet --tags origin main
 package=$(curl -fsS --retry 3 "$registry/$name")
 versions=$(jq -r '.versions | keys_unsorted[]' <<<"$package")
 latest=$(jq -r '."dist-tags".latest' <<<"$package")
@@ -58,7 +63,7 @@ while read -r version; do
   # then. No permission of the token helps, so a person makes that release.
   gh release create "$tag" --target "$commit" --title "$version" --generate-notes "${flags[@]}" \
     --notes "On npm: https://www.npmjs.com/package/$name/v/$version" ||
-    skip "GitHub did not make the release of $version. If this stays, run git fetch and scripts/github-release.sh on your own computer."
+    skip "GitHub did not make the release of $version. If this stays, run scripts/github-release.sh on your own computer."
 done <<<"$versions"
 
 exit "$failed"

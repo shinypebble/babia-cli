@@ -100,5 +100,5 @@ the key of an entry is made from it, and a second import finds the entry by its 
    once an hour, and makes the release and its tag here. Its notes list the merged
    pull requests, and you can edit them.
 
-If step 3 fails, run the Release workflow by hand on `main`. If step 5 fails, its log
-says what to do.
+If step 3 fails, run the Release workflow by hand on `main`. Step 5 tries
+again each hour, and its log says why it failed.
