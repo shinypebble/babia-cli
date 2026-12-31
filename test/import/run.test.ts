@@ -115,6 +115,24 @@ test("a Huckleberry export goes in, and the plan names the rows that do not", as
   expect([undone.code, home.entries]).toEqual([0, []]);
 });
 
+test("a Huckleberry row that Babia refuses stays out, and the others go in", async () => {
+  const home = family();
+  const [header] = readFileSync(sample("huckleberry_made_up.csv"), "utf8").split("\n");
+  const rows = [
+    `"Diaper","2026-10-01 12:10","","","","","Pee",""`,
+    `"Sleep","2026-10-01 07:00","2026-10-01 08:00","01:00","","Crib","","${"secret ".repeat(285)}"`,
+    `"Diaper","2062-10-01 12:10","","","","","Pee",""`,
+  ];
+  home.write("ada.csv", [header, ...rows].join("\n"));
+  const args = ["--from", "huckleberry", "--tz", "America/Chicago", "ada.csv"];
+  const { plan } = (await home.run("node", ...args)).out;
+  expect(plan.toSave.count).toBe(1);
+  expect(plan.unread.entries).toEqual([
+    { type: "Sleep", problem: "Babia does not take its text", lines: [3] },
+    { type: "Diaper", problem: "a time in the future", lines: [4] },
+  ]);
+});
+
 test("with another list nothing is there twice, and its undo has nothing to delete", async () => {
   const home = family();
   await home.run("node", ...NARA, "--confirm");

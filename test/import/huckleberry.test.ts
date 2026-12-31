@@ -2,18 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { mergeExports } from "../../src/import/babytime.ts";
 import { parseHuckleberryText } from "../../src/import/huckleberry.ts";
 import { type BatchEntry, mapEntries } from "../../src/import/map.ts";
-import { dropRepeats } from "../../src/import/nara.ts";
+import { dropRepeats, parseCsv } from "../../src/import/nara.ts";
 
 const NAME = "huckleberry_made_up.csv";
 const text = await Bun.file(`${import.meta.dir}/../fixtures/${NAME}`).text();
 const ZONE = "America/Chicago";
 const HEADER = text.split("\n")[0]!;
 
+/** Babia takes every entry here. run.test.ts has the ones that it refuses. */
+const parse = (csv: string, zone = ZONE) => parseHuckleberryText(NAME, csv, zone, () => undefined);
+
 /** The made-up rows, with the columns in the export's order. */
-const read = (rows: string[], zone = ZONE) =>
-  parseHuckleberryText(NAME, [HEADER, ...rows].join("\n"), zone);
+const read = (rows: string[], zone = ZONE) => parse([HEADER, ...rows].join("\n"), zone);
 const row = (...cells: string[]) => cells.map((cell) => `"${cell}"`).join(",");
-const map = (entries = mergeExports([parseHuckleberryText(NAME, text, ZONE)])) =>
+const map = (entries = mergeExports([parse(text)])) =>
   mapEntries(entries, { app: "huckleberry", babyId: "b" });
 const at = (time: string, day = "01") => `2026-10-${day}T${time}:00-05:00`;
 
@@ -74,7 +76,7 @@ test("every row becomes the entries the parent was told about", () => {
 });
 
 test("a row that the reader does not know is named and left out", () => {
-  expect(parseHuckleberryText(NAME, text, ZONE).unread).toEqual([
+  expect(parse(text).unread).toEqual([
     { line: 2, type: "Solids", problem: "unknown type" },
     { line: 3, type: "Growth", problem: "cannot read a weight in lbs.oz" },
     { line: 17, type: "Feed", problem: "unknown milk" },
@@ -82,7 +84,7 @@ test("a row that the reader does not know is named and left out", () => {
 });
 
 test("the same bottle twice in a minute can be one", () => {
-  const merged = mergeExports([parseHuckleberryText(NAME, text, ZONE)]);
+  const merged = mergeExports([parse(text)]);
   expect(merged.length - dropRepeats(merged).length).toBe(1);
 });
 
@@ -117,19 +119,6 @@ describe("one row that is not as expected is left out, and the others stay", () 
       row("Sleep", "2026-10-01 09:00", "2026-10-01 09:00", "00:00", "", "", "", ""),
       "no time between the start and the end",
     ],
-    [
-      row(
-        "Sleep",
-        "2026-10-01 07:00",
-        "2026-10-01 08:00",
-        "01:00",
-        "",
-        "Crib",
-        "",
-        "a".repeat(1995),
-      ),
-      "the text is too long for Babia",
-    ],
     ...["Dry", "Both:large", "Pee, poo:large", "Both, pee:small pee:large"].map((said) => [
       row("Diaper", "2026-10-01 12:10", "", "", "", "", said, ""),
       'cannot read "End Condition"',
@@ -145,6 +134,19 @@ describe("one row that is not as expected is left out, and the others stay", () 
     [
       row("Diaper", "2026-02-30 12:10", "", "", "", "", "Pee", ""),
       'cannot read the time in "Start"',
+    ],
+    [
+      row("Diaper", "2026-10-01 12:10", "", "brown", "", "", "Pee", ""),
+      "the color or the texture of a poop, but no poop",
+    ],
+    [row("Sleep", "2026-10-01 07:00", "", "00:00", "", "", "", ""), "a duration and no end"],
+    [
+      row("Diaper", "0202-10-01 12:10", "", "", "", "", "Pee", ""),
+      'cannot read the time in "Start"',
+    ],
+    [
+      row("Pump", "2026-10-01 08:30", "2026-10-01 08:45", "02:00", "60ml", "", "45ml", ""),
+      "the duration and the times disagree",
     ],
     [
       row("Diaper", "2026-13-01 12:10", "", "", "", "", "Pee", ""),
@@ -168,6 +170,39 @@ describe("one row that is not as expected is left out, and the others stay", () 
     expect(unread).toMatchObject([{ line: 2, problem }]);
     expect(entries).toHaveLength(1);
   });
+});
+
+test("no filled cell is dropped without a word", () => {
+  // Without a cell, or with another one in it, a row must become another record
+  // or stay out. If it stays the same, the reader does not use the cell.
+  const { entries } = parse(text);
+  const cellsOf = parseCsv(NAME, text);
+  const said = (cells: string[]) => {
+    const { entries: made } = read([row(...cells.map((cell) => cell.replaceAll('"', '""')))]);
+    return made.map(({ source: _where, ...record }) => record);
+  };
+  const dropped: string[] = [];
+  for (const { line, cells } of cellsOf.slice(1)) {
+    if (!entries.some(({ source }) => source.line === line)) continue;
+    const whole = said(cells);
+    expect(whole).toHaveLength(1);
+    for (const [i, cell] of cells.entries()) {
+      if (!cell) continue;
+      for (const other of ["", "1x"]) {
+        const changed = said(cells.with(i, other));
+        if (Bun.deepEquals(changed, whole)) dropped.push(`${cells[0]} ${line}: ${i} "${other}"`);
+      }
+    }
+  }
+  // Only an empty cell, and only where another cell says the same: the times of a
+  // sleep, the start of a feed that ended at once, and the minutes of its one side.
+  expect(dropped).toEqual([
+    'Sleep 11: 3 ""',
+    'Sleep 12: 3 ""',
+    'Feed 22: 2 ""',
+    'Feed 22: 3 ""',
+    'Feed 23: 3 ""',
+  ]);
 });
 
 test("a problem never repeats the parent's words", () => {
@@ -280,28 +315,40 @@ describe("when the clocks change", () => {
 });
 
 test("another file is refused", () => {
-  expect(() => parseHuckleberryText(NAME, "Type,Start\nFeed,x", ZONE)).toThrow(
-    "not a Huckleberry export",
-  );
-  expect(() => parseHuckleberryText(NAME, "", ZONE)).toThrow("not a Huckleberry export");
+  expect(() => parse("Type,Start\nFeed,x")).toThrow("not a Huckleberry export");
+  expect(() => parse("")).toThrow("not a Huckleberry export");
   const joined = HEADER.replace('"End Condition","Notes"', '"End Condition,Notes"');
   expect(joined).not.toBe(HEADER);
-  expect(() => parseHuckleberryText(NAME, joined, ZONE)).toThrow("not a Huckleberry export");
+  expect(() => parse(joined)).toThrow("not a Huckleberry export");
 });
 
 test("the keys stay as they are, because a second import finds the entries by them", () => {
   // Never change these: a new key saves a family's log a second time.
-  expect(
-    map()
-      .items.slice(0, 5)
-      .map(({ key }) => key),
-  ).toMatchInlineSnapshot(`
+  expect(map().items.map(({ key }) => key)).toMatchInlineSnapshot(`
     [
       "huckleberry:59eb950dd5c33bbab41d21468084bab3:nursing",
       "huckleberry:23d023c2250e00002e0f7c3dd7b0ccb5:nursing",
       "huckleberry:62b94e1fc0f333581b6e4936852bb67a:main",
       "huckleberry:78a88c418d09d1e1c2682449e1170c0c:main",
       "huckleberry:af6a68e524467ec9d79ed79f123fc3f5:main",
+      "huckleberry:b726a791d814e94c350ab4446839230f:main",
+      "huckleberry:38ce6706cae8051fd7d6848be071f04f:main",
+      "huckleberry:c869d7886dca758b9026196df62d9b71:main",
+      "huckleberry:c869d7886dca758b9026196df62d9b71:extra",
+      "huckleberry:f24bca075d873128b3449b9a58307d94:main",
+      "huckleberry:f24bca075d873128b3449b9a58307d94:extra",
+      "huckleberry:cd10446686284203a278c06bd1052c0b:main",
+      "huckleberry:c8af72639e01aaba1c32f907847c4233:main",
+      "huckleberry:c8af72639e01aaba1c32f907847c4233:extra",
+      "huckleberry:b54b0438d8fd370b910ef79971e5b1f3:main",
+      "huckleberry:900370280d2f001dc52484588a925c76:main",
+      "huckleberry:900370280d2f001dc52484588a925c76:extra",
+      "huckleberry:996d4a0d9273f2ab3ebe35f4a916e6c9:main",
+      "huckleberry:ebc0ef92686ce7aec374cf1ad6947f3c:main",
+      "huckleberry:3a43a93e7a6920b3db0d587fc5d12db9:main",
+      "huckleberry:1d3fe6935bf5a6176acb06834b385b8c:main",
+      "huckleberry:98e836d9c5f4b929f0499ae781e334a7:main",
+      "huckleberry:98e836d9c5f4b929f0499ae781e334a7:extra",
     ]
   `);
 });

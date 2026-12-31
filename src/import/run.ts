@@ -144,7 +144,9 @@ function readFiles({ from, files, tz, dropRepeats: drop }: ImportOptions): Recor
     try {
       if (from === "babytime") return parseBabytime(name, bytes, tz!);
       const text = Buffer.from(bytes).toString("utf8");
-      return from === "nara" ? parseNaraText(name, text) : parseHuckleberryText(name, text, tz!);
+      return from === "nara"
+        ? parseNaraText(name, text)
+        : parseHuckleberryText(name, text, tz!, problemOf);
     } catch (error) {
       if (!(error instanceof ParseError)) throw error;
       const { file, line, problem } = error;
@@ -191,14 +193,27 @@ const toSend = (babyId: string, { key, entry }: SentItem) => ({
   idempotency_key: key,
 });
 
+const ENTRY_SCHEMA = TOOLS.find(({ name }) => name === "log_entries")!.inputSchema.properties!
+  .entries!.items!;
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Why Babia refuses an entry, by the names of its fields and without their values. */
+function problemOf(entry: BatchEntry): string | undefined {
+  // A time less than two days ahead can come from a wrong --tz. That is wrong for
+  // every row, so `refuseWrong` stops the import.
+  if (lastMoment(entry) > Date.now() + 2 * DAY_MS) return "a time in the future";
+  const wrong = problems(ENTRY_SCHEMA, entry).map((each) => /^([a-z_]+):/.exec(each)?.[1]);
+  return wrong.length
+    ? `Babia does not take its ${[...new Set(wrong.map((field) => field ?? "values"))].join(", ")}`
+    : undefined;
+}
+
 /** Refuse now what Babia would refuse in the middle of the import. */
 function refuseWrong({ items }: Mapped, babyId: string): void {
-  const schema = TOOLS.find(({ name }) => name === "log_entries")!.inputSchema.properties!.entries!
-    .items!;
   const latest = Date.now() + AHEAD_MS;
   const wrong = items.flatMap((item) => {
     const { file, line } = item.source.source;
-    const found = problems(schema, toSend(babyId, item));
+    const found = problems(ENTRY_SCHEMA, toSend(babyId, item));
     if (lastMoment(item.entry) > latest)
       found.push(`${item.entry.at} is in the future. Is the time zone correct?`);
     return found.length ? [{ file, line, problems: found }] : [];

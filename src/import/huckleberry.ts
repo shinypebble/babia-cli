@@ -11,7 +11,7 @@
  * guessed. A later version can then import it: its key was not used yet.
  */
 
-import { mapEntries } from "./map.ts";
+import { type BatchEntry, mapEntries } from "./map.ts";
 import { parseCsv } from "./nara.ts";
 import { lookup, ParseError } from "./parse-error.ts";
 import { momentsOf, type WallTime } from "./timezone.ts";
@@ -67,8 +67,6 @@ const DOSE_UNITS: Record<string, "ml" | "drop" | "tsp" | "mg" | "oz"> = {
 /** The longest name of a medicine, and the largest dose, that Babia takes. */
 const MAX_NAME = 80;
 const MAX_DOSE = 1000;
-/** The longest text of an entry that Babia takes. */
-const MAX_TEXT = 2000;
 
 class Row {
   constructor(
@@ -129,7 +127,7 @@ class Row {
     const [year, month, day, hour, minute] = (found ?? []).slice(1).map(Number);
     const wall = { year, month, day, hour, minute } as WallTime;
     const date = new Date(Date.UTC(year!, month! - 1, day, hour, minute));
-    if (!found || date.toISOString().slice(0, 16) !== value.replace(" ", "T"))
+    if (!found || year! < 2000 || date.toISOString().slice(0, 16) !== value.replace(" ", "T"))
       this.fail(`cannot read the time in "${column}"`);
     const moments = momentsOf(wall, this.timeZone);
     if (!moments.length)
@@ -228,6 +226,8 @@ function diaperOf(row: Row): Said {
     );
   if (!found) return row.fail('cannot read "End Condition"');
   const [, one, size, both, first, firstSize, second, secondSize] = found;
+  if (one === "Pee" && (row.get("Duration") || row.get("Start Condition")))
+    return row.fail("the color or the texture of a poop, but no poop");
   const name = one ?? both;
   const sizeOf = (what: string | undefined, much: string | undefined) =>
     what && much ? [`${what.toLowerCase() === "pee" ? "Pee" : "Poop"}: ${much}`] : [];
@@ -309,7 +309,7 @@ function saidIn(row: Row): Said {
         ...detail("Woke up", row.get("End Condition")),
       ];
       const length = row.minutes("Duration");
-      if (length && !row.get("End")) return row.fail("a duration and no end");
+      if (length !== undefined && !row.get("End")) return row.fail("a duration and no end");
       const { twoMoments, ...time } = row.time(length);
       if (time.endedAt === time.at) return row.fail("no time between the start and the end");
       return {
@@ -329,8 +329,11 @@ function saidIn(row: Row): Said {
       const durationMin = row.minutes("Duration");
       if (one && other && one.unit !== other.unit) return row.fail("two units in one record");
       const total = one ?? other;
+      const { twoMoments, ...time } = row.time(durationMin, true);
       return {
         kind: "pumping",
+        ...time,
+        ...(twoMoments ? { twoMoments } : {}),
         ...(durationMin ? { durationMin } : {}),
         // No example says which column is which side.
         ...(total
@@ -360,13 +363,16 @@ function saidIn(row: Row): Said {
   }
 }
 
-/** Details and a memo share one note, so the memo alone does not say if it fits. */
-const isTooLong = (entry: NeutralEntry) =>
-  mapEntries([entry], { app: "huckleberry", babyId: "" }).items.some(
-    ({ entry: made }) => "text" in made && (made.text?.length ?? 0) > MAX_TEXT,
-  );
-
-export function parseHuckleberryText(file: string, text: string, timeZone: string): ParsedExport {
+/**
+ * `problemOf` says why Babia refuses an entry, with none of the parent's words.
+ * Its row then stays out, so that one bad row does not stop the import.
+ */
+export function parseHuckleberryText(
+  file: string,
+  text: string,
+  timeZone: string,
+  problemOf: (entry: BatchEntry) => string | undefined,
+): ParsedExport {
   const [header, ...rows] = parseCsv(file, text);
   const columns = (header?.cells ?? []).map((cell) => cell.trim());
   if (columns.length !== COLUMNS.length || COLUMNS.some((name, i) => columns[i] !== name))
@@ -402,7 +408,10 @@ export function parseHuckleberryText(file: string, text: string, timeZone: strin
         ...(memo ? { memo } : {}),
         source,
       } as NeutralEntry;
-      if (isTooLong(entry)) row.fail("the text is too long for Babia");
+      for (const { entry: made } of mapEntries([entry], { app: "huckleberry", babyId: "" }).items) {
+        const problem = problemOf(made);
+        if (problem) row.fail(problem);
+      }
       entries.push(entry);
     } catch (error) {
       if (!(error instanceof ParseError)) throw error;
