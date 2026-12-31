@@ -57,14 +57,23 @@ const same = (a: unknown, b: unknown) => Bun.deepEquals(a, b, true);
 /** Keywords that hold data and not a schema, so a "description" in them is no help text. */
 const DATA = ["const", "default", "enum", "examples"];
 
-/** A tool or a schema without its help text. A field can be named "description" too. */
+/** A tool or a schema without its help text. A field can have the name of a keyword too. */
 function rules(part: unknown): unknown {
   if (Array.isArray(part)) return part.map(rules);
   if (typeof part !== "object" || part === null) return part;
   return Object.fromEntries(
     Object.entries(part)
       .filter(([key, value]) => !(key === "description" && typeof value === "string"))
-      .map(([key, value]) => [key, DATA.includes(key) ? value : rules(value)]),
+      .map(([key, value]) => {
+        if (key === "properties") {
+          const fields = Object.entries(value as object).map(([name, field]) => [
+            name,
+            rules(field),
+          ]);
+          return [key, Object.fromEntries(fields)];
+        }
+        return [key, DATA.includes(key) ? value : rules(value)];
+      }),
   );
 }
 const sameRules = (a: unknown, b: unknown) => same(rules(a), rules(b));
@@ -118,10 +127,15 @@ export function raise(version: string, { added, changed, removed }: Changes): st
     : `${major}.${minor}.${patch + 1}`;
 }
 
+/** A name that cannot end its code span or start other Markdown. */
+const plain = (name: string) => name.replace(/[^\w.:[\] -]/g, "?");
+
 /** The text of the pull request. */
 export function describe(changes: Changes, version: string): string {
   const list = (title: string, names: string[]) =>
-    names.length ? `**${title}**\n\n${names.map((name) => `- \`${name}\``).join("\n")}\n\n` : "";
+    names.length
+      ? `**${title}**\n\n${names.map((name) => `- \`${plain(name)}\``).join("\n")}\n\n`
+      : "";
   const breaks =
     changes.removed.length || changes.changed.length
       ? "A changed or removed part can break a parent's script. Say so in the release.\n\n"

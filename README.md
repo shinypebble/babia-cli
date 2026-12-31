@@ -75,8 +75,10 @@ data only.
 1. The [Tools](.github/workflows/tools.yml) workflow compares the live tool list
    with the copy here every six hours. If they differ, it opens a pull request
    with the new list and a raised version, or
-   updates the one that is open, but not after a person pushed to it. For any other
-   change, raise the version in `package.json` yourself.
+   replaces the one that is open, but not after a person pushed to it. For any other
+   change, raise the version in `package.json` yourself. After 60 days with no
+   activity in this repository, GitHub sends an email and stops the schedule. Turn
+   it on again under Actions.
 2. A person reads the pull request and merges it. If `SKILL.md` changed, the copy
    at <https://babia.app/cli.md> needs the same change after step 4.
 3. The [Release](.github/workflows/release.yml) workflow sends the new version to

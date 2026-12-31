@@ -39,8 +39,8 @@ prepare() {
 }
 
 publish() {
-  local out=$1 main found pr="" branch="" old="" version
-  # An old run that somebody starts again must not replace what a newer one made.
+  local out=$1 main found pr="" branch="" old="" new version
+  # An old run that somebody starts again must not bring back an old main.
   # This asks GitHub, because the checkout sets origin/main to the commit of the run.
   main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
   if [[ $(git rev-parse HEAD) != "$main" ]]; then
@@ -55,7 +55,7 @@ publish() {
   read -r pr branch <<<"$found"
   if [[ $pr ]]; then
     old=$(git rev-parse --verify "refs/remotes/origin/$branch")
-    # The branch is made again from main each time, but never over the work of a person.
+    # A newer list replaces the pull request, but never the work of a person.
     # An amended commit keeps its author, so the committer counts too.
     if [[ $(git log --format=%an%n%cn "origin/main..$old" | grep -cvxF "$bot") != 0 ]]; then
       echo "::warning::Pull request $pr has commits of a person, so it stays as it is. Run 'bun run generate' there before the merge."
@@ -69,9 +69,10 @@ publish() {
     return 0
   fi
 
-  # A new pull request gets a new branch, so that no old branch is lost.
-  branch=${branch:-tools-update-${GITHUB_RUN_ID:?}}
-  git switch -q -C "$branch"
+  # Always a new branch from main. GitHub refuses a push from a workflow that
+  # brings a workflow file of main into a branch that is there already.
+  new=tools-update-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}
+  git switch -q -C "$new"
   cp "$out/package.json" package.json
   cp "$out/tools.json" src/generated/tools.json
   version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' package.json)
@@ -80,15 +81,21 @@ publish() {
   git commit -qm "Update Babia's tools, and release $version" package.json src/generated/tools.json
   if [[ $pr ]] && git diff --quiet "$old" HEAD; then
     echo "Pull request $pr has this list."
-  else
-    gh auth setup-git
-    # It fails if somebody pushed since the checkout, or if a new branch is there already.
-    git push -q --force-with-lease="$branch:$old" origin "$branch"
+    gh pr edit "$pr" --body-file "$out/body.md"
+    return 0
   fi
-  if [[ $pr ]]; then
-    gh pr edit "$pr" --title "Update Babia's tools ($version)" --body-file "$out/body.md"
-  else
-    gh pr create --base main --head "$branch" --title "Update Babia's tools ($version)" --body-file "$out/body.md"
+
+  gh auth setup-git
+  if [[ $pr ]]; then printf '\nThis replaces #%s.\n' "$pr" >>"$out/body.md"; fi
+  git push -q origin "$new"
+  if ! gh pr create --base main --head "$new" --title "Update Babia's tools ($version)" --body-file "$out/body.md"; then
+    git push -q origin --delete "$new"
+    return 1
+  fi
+  # Without its branch, GitHub closes the old pull request. The lease keeps the
+  # branch, and so the pull request, if a person pushed to it since the checkout.
+  if [[ $pr ]] && ! git push -q --force-with-lease="$branch:$old" origin --delete "$branch"; then
+    echo "::warning::Pull request $pr is still open, because its branch changed."
   fi
 }
 
