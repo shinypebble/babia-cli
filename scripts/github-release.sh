@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Make a GitHub release for each public version on npm that has none. The commit
+# comes from npm's provenance, because main can be ahead of the published version.
+#
+#   github-release.sh [--dry-run]
+set -euo pipefail
+
+dry=${1:-}
+name=$(jq -r .name package.json)
+registry=https://registry.npmjs.org
+failed=0
+
+# Leave this version out, go on with the others, and end with an error.
+skip() {
+  echo "$1" >&2
+  failed=1
+}
+
+versions=$(curl -fsS --retry 3 "$registry/$name" | jq -r '.versions | keys_unsorted[]')
+releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+
+while read -r version; do
+  tag="v$version"
+  if grep -qxF "$tag" <<<"$releases"; then continue; fi
+  # npm's own placeholder, from before the first version.
+  if [[ $version == 0.0.0-* ]]; then continue; fi
+
+  if ! commit=$(curl -fsS --retry 3 "$registry/-/npm/v1/attestations/$name@$version" | jq -r '
+    [.attestations[] | select(.predicateType | startswith("https://slsa.dev/provenance/"))][0]
+    | .bundle.dsseEnvelope.payload | @base64d | fromjson
+    | .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit'); then
+    skip "npm gave no provenance for $version. Make its release by hand."
+    continue
+  fi
+  if [[ ! $commit =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$commit" origin/main; then
+    skip "The commit of $version on npm is not on main: $commit"
+    continue
+  fi
+  if [[ $(git show "$commit:package.json" | jq -r .version) != "$version" ]]; then
+    skip "package.json at $commit does not have version $version."
+    continue
+  fi
+  # GitHub takes a tag that exists as it is, and ignores --target.
+  if tagged=$(git rev-parse -q --verify "refs/tags/$tag^{commit}") && [[ $tagged != "$commit" ]]; then
+    skip "The tag $tag is on $tagged, but npm has $commit."
+    continue
+  fi
+
+  echo "$tag is on npm and has no release. Its commit is $commit."
+  if [[ $dry == --dry-run ]]; then continue; fi
+  # A version like 1.0.0-rc.1 is never the latest release.
+  pre=
+  if [[ $version == *-* ]]; then pre=--prerelease; fi
+  gh release create "$tag" --target "$commit" --title "$version" --generate-notes ${pre:+"$pre"} \
+    --notes "On npm: https://www.npmjs.com/package/$name/v/$version" ||
+    skip "GitHub did not make the release of $version."
+done <<<"$versions"
+
+exit "$failed"

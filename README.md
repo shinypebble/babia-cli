@@ -96,5 +96,8 @@ the key of an entry is made from it, and a second import finds the entry by its 
    npm's staging area. It uses npm's trusted publishing, so no npm token is stored.
 4. An owner approves the version on npmjs.com, under Staged Packages. Only then can
    anybody install it.
+5. The [GitHub release](.github/workflows/github-release.yml) workflow looks at npm
+   once an hour, and makes the release and its tag here. Its notes list the merged
+   pull requests, and you can edit them.
 
-If step 3 fails, run the Release workflow by hand on `main`.
+If step 3 or 5 fails, run its workflow by hand on `main`.
