@@ -1,0 +1,36 @@
+2026-09-05 02:15 AM
+Type: Pumped Milk
+Pumped Milk Total Amount(ml): 120 (ml)
+====================
+2026-09-05 03:00 AM ~ 2026-09-05 05:30 AM
+Type: Night Sleep
+Duration: 150 (min)
+====================
+2026-09-05 05:35 AM
+Type: Pee
+====================
+2026-09-05 06:00 AM ~ 2026-09-05 06:20 AM
+Type: Breastfeeding (Left)
+Duration: 20 (min)
+====================
+2026-09-05 07:00 AM
+Type: Formula
+Formula Total Amount(ml): 4.5 (fl_oz)
+====================
+2026-09-05 08:00 AM
+Type: Poop
+Memo: greenish
+====================
+2026-09-05 06:30 PM
+Type: Bath
+Duration: 10 (min)
+====================
+2026-09-05 07:00 PM
+Type: Note
+Memo: first smile today
+still smiling
+====================
+2026-09-30 11:40 PM ~ 2026-10-01 02:10 AM
+Type: Night Sleep
+Duration: 150 (min)
+====================

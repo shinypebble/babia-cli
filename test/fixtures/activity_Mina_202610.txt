@@ -1,0 +1,11 @@
+2026-10-01 02:15 AM
+Type: Pumped Milk
+Pumped Milk Total Amount(ml): 5 (fl_oz)
+====================
+2026-10-01 09:00 AM ~ 2026-10-01 09:15 AM
+Type: Pumping
+Duration: 15 (min)
+Pumping Total Amount(ml): 180 (ml)
+Pumping Left Amount(ml): 100 (ml)
+Pumping Right Amount(ml): 80 (ml)
+====================

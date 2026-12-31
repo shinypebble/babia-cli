@@ -65,10 +65,12 @@ export async function babia(
   args: string[],
   env: Record<string, string> = {},
   stdin = "",
+  cwd?: string,
 ) {
   const child = Bun.spawn([RUNTIMES[runtime], CLI, ...args], {
     env: { HOME: "/nonexistent", ...env },
     stdin: new Blob([stdin]),
+    ...(cwd ? { cwd } : {}),
     stdout: "pipe",
     stderr: "pipe",
   });

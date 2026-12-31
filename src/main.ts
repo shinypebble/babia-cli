@@ -3,6 +3,9 @@ import guide from "../SKILL.md" with { type: "text" };
 import pkg from "../package.json";
 import { confirming, type Globals, pinTimes, readCommand, readFlags, waited } from "./args.ts";
 import { findToken, forgetToken, saveToken } from "./auth.ts";
+import { type ImportOptions, isFileImport, readImportFlags } from "./import/flags.ts";
+import { importExport, undoImport } from "./import/run.ts";
+import { isObject, listAll, noData, patiently } from "./calls.ts";
 import { callTool, type ToolAnswer, useProxy } from "./client.ts";
 import { type Command, COMMANDS, findCommand, takes } from "./commands.ts";
 import { CliError, EXIT, usage, reasons } from "./errors.ts";
@@ -10,9 +13,6 @@ import { commandHelp, EXTRA_COMMANDS, type ExtraCommand, extraHelp, mainHelp } f
 import { problems } from "./validate.ts";
 
 const BATCH = 20;
-/** One wait for the minute limit is a minute. A day's quota is not waited for. */
-const LONGEST_WAIT_SECONDS = 120;
-const WAITS = 3;
 
 /** JSON for a program, text for a person at a terminal. */
 let asJson = !process.stdout.isTTY;
@@ -52,10 +52,6 @@ async function readStdin(hint: string): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks).toString("utf8");
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function readInput(value: string): Promise<Record<string, unknown>> {
@@ -189,118 +185,6 @@ function range(numbers: number[]): string {
   return first === last ? `Line ${first}` : `Lines ${first} to ${last}`;
 }
 
-/**
- * Make a call, and wait if the minute limit refuses it. The limit refuses a
- * call before Babia reads it, so it is safe to send again.
- */
-async function patiently(call: () => Promise<ToolAnswer>): Promise<ToolAnswer> {
-  for (let waits = 0; ; waits++) {
-    try {
-      return await call();
-    } catch (error) {
-      if (!(error instanceof CliError) || error.code !== "rate_limited" || waits >= WAITS)
-        throw error;
-      const seconds = Number(error.details.retryAfter);
-      if (!(seconds <= LONGEST_WAIT_SECONDS)) throw error;
-      await new Promise((done) => setTimeout(done, seconds * 1000));
-    }
-  }
-}
-
-/** The parts of an entry list that `--all` reads. */
-interface Page {
-  now?: string;
-  since: string;
-  until?: string | null;
-  entries: {
-    id: string;
-    type: string;
-    at: string;
-    endedAt: string | null;
-    nursing?: { running: boolean };
-  }[];
-  more: boolean;
-}
-
-/** The page, or an error if a part is missing: a wrong page must not end the list early. */
-function readPage(data: unknown): Page {
-  const timed = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
-  if (
-    !isObject(data) ||
-    typeof data.more !== "boolean" ||
-    !timed(data.since) ||
-    !Array.isArray(data.entries) ||
-    !data.entries.every(
-      (entry) =>
-        isObject(entry) &&
-        typeof entry.id === "string" &&
-        typeof entry.type === "string" &&
-        timed(entry.at) &&
-        (entry.endedAt === null || timed(entry.endedAt)) &&
-        (entry.type !== "nursing" ||
-          (isObject(entry.nursing) && typeof entry.nursing.running === "boolean")),
-    )
-  )
-    throw noData();
-  return data as unknown as Page;
-}
-
-/** A nap or a nursing feed that is still in progress. */
-function running({ type, endedAt, nursing }: Page["entries"][number]): boolean {
-  return (type === "sleep" && !endedAt) || nursing?.running === true;
-}
-
-/** Babia's answer has no data that a program can read, or not all of it. */
-function noData(): CliError {
-  return new CliError(
-    EXIT.unavailable,
-    "no_data",
-    "The answer from Babia does not have the data that this version of the CLI reads.",
-    "Run the command without --all and --data-only, or update the CLI.",
-    { outcomeUnknown: false },
-  );
-}
-
-/**
- * Every entry of a range, newest first. Babia lists 200 in one call, before
- * `end`, and two entries can have the same time. So each page starts one
- * millisecond after the last entry of the page before it, and what comes twice
- * is dropped. A page that reaches now also has the naps and feeds in progress,
- * however old, so there they do not say how far the page went.
- */
-async function listAll(
-  command: Command,
-  input: Record<string, unknown>,
-  token: string,
-): Promise<unknown> {
-  const found = new Map<string, Page["entries"][number]>();
-  const { hours: _, ...rest } = input;
-  let first: Page | undefined;
-  let end = Infinity;
-  for (let next = input; ;) {
-    const { data } = await patiently(() =>
-      callTool(command.tool.name, next, { token, readOnly: true }),
-    );
-    const page = readPage(data);
-    first ??= page;
-    for (const entry of page.entries) if (!found.has(entry.id)) found.set(entry.id, entry);
-    if (!page.more) break;
-    const past = page.until && page.now && Date.parse(page.until) < Date.parse(page.now);
-    const reached = page.entries
-      .filter((entry) => past || !running(entry))
-      .map(({ at }) => Date.parse(at));
-    const before = end;
-    end = Math.min(...reached) + 1;
-    if (!(end < before))
-      throw new Error(
-        "A whole page of entries has the same time, so the CLI cannot read the entries before it.",
-      );
-    next = { ...rest, start: first.since, end: new Date(end).toISOString() };
-  }
-  const entries = [...found.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  return { ...first, entries, more: false };
-}
-
 /** Save the entries in batches of 20. Each batch is all or nothing, but the whole import is not. */
 async function saveLines(command: Command, lines: Line[], token: string): Promise<void> {
   const saved: unknown[] = [];
@@ -349,7 +233,24 @@ async function saveLines(command: Command, lines: Line[], token: string): Promis
   );
 }
 
+/** `entry import --from` and `entry import --undo`. */
+async function fileImport(options: ImportOptions): Promise<void> {
+  if (options.json) asJson = true;
+  refuseKeys(options);
+  const { token } = await findToken(options.tokenFile);
+  const { json, text, exitCode } = await (options.undo === undefined
+    ? importExport(options, token, refuseKeys)
+    : undoImport(options, token));
+  print(json, text);
+  process.exitCode = exitCode;
+}
+
 async function run(command: Command, args: string[]): Promise<void> {
+  if (command.name === "entry import" && isFileImport(args)) {
+    const options = readImportFlags(args);
+    if (!options.help) return fileImport(options);
+    args = ["--help"];
+  }
   const { globals, fields } = readCommand(command, args);
   if (globals.json || globals.all || globals.dataOnly) asJson = true;
   if (globals.help) return void process.stdout.write(`${commandHelp(command)}\n`);
@@ -393,10 +294,7 @@ async function run(command: Command, args: string[]): Promise<void> {
     return preview(command, [{ input: pinTimes(input), destructive: tool.destructive }], globals);
   const { token } = await findToken(globals.tokenFile);
   if (globals.all)
-    return print(
-      { ok: true, command: command.name, data: await listAll(command, input, token) },
-      "",
-    );
+    return print({ ok: true, command: command.name, data: await listAll(input, token) }, "");
   const { data, text } = await callTool(tool.name, input, { token, readOnly: tool.readOnly });
   if (globals.dataOnly && data === null) throw noData();
   const more = (data as { more?: unknown } | null)?.more === true && takes(command, "all");
