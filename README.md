@@ -66,5 +66,22 @@ bun install
 bun run ci
 ```
 
-`bun run generate` reads Babia's public tool list again. If Babia has a new
-tool, add its command to `src/commands.ts`. Tests use made-up data only.
+`bun run generate` reads Babia's public tool list again and prints what changed.
+If Babia has a new tool, add its command to `src/commands.ts`. Tests use made-up
+data only.
+
+### Release
+
+1. The [Tools](.github/workflows/tools.yml) workflow compares the live tool list
+   with the copy here every six hours. If they differ, it opens a pull request
+   with the new list and a raised version, or
+   updates the one that is open, but not after a person pushed to it. For any other
+   change, raise the version in `package.json` yourself.
+2. A person reads the pull request and merges it. If `SKILL.md` changed, the copy
+   at <https://babia.app/cli.md> needs the same change after step 4.
+3. The [Release](.github/workflows/release.yml) workflow sends the new version to
+   npm's staging area. It uses npm's trusted publishing, so no npm token is stored.
+4. An owner approves the version on npmjs.com, under Staged Packages. Only then can
+   anybody install it.
+
+If step 3 fails, run the Release workflow by hand on `main`.
