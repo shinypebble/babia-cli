@@ -67,6 +67,8 @@ const DOSE_UNITS: Record<string, "ml" | "drop" | "tsp" | "mg" | "oz"> = {
 /** The longest name of a medicine, and the largest dose, that Babia takes. */
 const MAX_NAME = 80;
 const MAX_DOSE = 1000;
+/** A time less than this ahead can come from a wrong time zone, so it is no damaged row. */
+const MAX_AHEAD_MS = 2 * 24 * 60 * 60_000;
 
 class Row {
   constructor(
@@ -134,6 +136,8 @@ class Row {
       this.fail(
         `no clock showed the time in "${column}", because the clocks went forward. Is the time zone correct?`,
       );
+    if (Date.parse(moments[0]!) > Date.now() + MAX_AHEAD_MS)
+      this.fail(`the time in "${column}" is in the future`);
     return moments;
   }
 

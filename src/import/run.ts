@@ -195,13 +195,9 @@ const toSend = (babyId: string, { key, entry }: SentItem) => ({
 
 const ENTRY_SCHEMA = TOOLS.find(({ name }) => name === "log_entries")!.inputSchema.properties!
   .entries!.items!;
-const DAY_MS = 24 * 60 * 60_000;
 
 /** Why Babia refuses an entry, by the names of its fields and without their values. */
 function problemOf(entry: BatchEntry): string | undefined {
-  // A time less than two days ahead can come from a wrong --tz. That is wrong for
-  // every row, so `refuseWrong` stops the import.
-  if (lastMoment(entry) > Date.now() + 2 * DAY_MS) return "a time in the future";
   const wrong = problems(ENTRY_SCHEMA, entry).map((each) => /^([a-z_]+):/.exec(each)?.[1]);
   return wrong.length
     ? `Babia does not take its ${[...new Set(wrong.map((field) => field ?? "values"))].join(", ")}`

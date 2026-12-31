@@ -140,6 +140,14 @@ describe("one row that is not as expected is left out, and the others stay", () 
       "the color or the texture of a poop, but no poop",
     ],
     [row("Sleep", "2026-10-01 07:00", "", "00:00", "", "", "", ""), "a duration and no end"],
+    ...[
+      row("Diaper", "2062-10-01 12:10", "", "", "", "", "Pee", ""),
+      row("Pump", "2062-10-01 08:30", "", "", "60ml", "", "", ""),
+    ].map((bad) => [bad, 'the time in "Start" is in the future']),
+    ...[
+      row("Tummy time", "2026-10-01 09:00", "2062-10-01 08:30", "", "", "", "", ""),
+      breast("00:05R", "", "00:05", "2062-10-01 08:30"),
+    ].map((bad) => [bad, 'the time in "End" is in the future']),
     [
       row("Diaper", "0202-10-01 12:10", "", "", "", "", "Pee", ""),
       'cannot read the time in "Start"',

@@ -129,7 +129,7 @@ test("a Huckleberry row that Babia refuses stays out, and the others go in", asy
   expect(plan.toSave.count).toBe(1);
   expect(plan.unread.entries).toEqual([
     { type: "Sleep", problem: "Babia does not take its text", lines: [3] },
-    { type: "Diaper", problem: "a time in the future", lines: [4] },
+    { type: "Diaper", problem: 'the time in "Start" is in the future', lines: [4] },
   ]);
 });
 
