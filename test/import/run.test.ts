@@ -96,14 +96,13 @@ test("a Huckleberry export goes in, and the plan names the rows that do not", as
   expect(planned.code).toBe(4);
   const { plan, warnings } = planned.out;
   expect(plan.unread).toEqual({
-    count: 3,
+    count: 2,
     entries: [
-      { type: "Solids", problem: "unknown type", lines: [2] },
-      expect.objectContaining({ type: "Growth", lines: [3] }),
+      { type: "Temp", problem: "unknown type", lines: [2] },
       expect.objectContaining({ type: "Feed", lines: [17] }),
     ],
   });
-  expect(warnings[0]).toContain("does not know 3 rows");
+  expect(warnings[0]).toContain("does not know 2 rows");
   const done = await home.run("node", ...args, "--confirm", file);
   expect([done.code, done.out.data.saved]).toEqual([0, plan.toSave.count]);
   expect(home.entries).toHaveLength(plan.toSave.count);
@@ -543,16 +542,17 @@ describe("nothing is sent", () => {
     const home = family();
     const [header, ...rows] = readFileSync(sample("huckleberry_made_up.csv"), "utf8").split("\n");
     // More than the 50 entries that the other lists of a plan stop at.
-    const solids = Array.from({ length: 60 }, () => rows[0]);
-    home.write("solids.csv", [header, rows[1], ...solids].join("\n"));
-    const args = ["--from", "huckleberry", "--tz", "America/Chicago", "solids.csv"];
+    const unknown = Array.from({ length: 60 }, () => rows[0]);
+    const other = `"Growth","2026-10-03 09:30","","","13 stone","","",""`;
+    home.write("unknown.csv", [header, other, ...unknown].join("\n"));
+    const args = ["--from", "huckleberry", "--tz", "America/Chicago", "unknown.csv"];
     expect(await refused(home, ...args)).toContain("line 2, Growth: cannot read");
     const { err } = await home.run("node", ...args);
     expect(err.unread).toMatchObject({
       count: 61,
       entries: [
         { type: "Growth", lines: [2] },
-        { type: "Solids", lines: solids.map((_, i) => i + 3) },
+        { type: "Temp", lines: unknown.map((_, i) => i + 3) },
       ],
     });
   });

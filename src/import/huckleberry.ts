@@ -3,7 +3,7 @@
  *
  * Eight columns serve every type, so a column's meaning depends on its row: in
  * "Duration", a diaper has the color of the poop. The layout comes from public
- * examples of exports from 2023 to 2025, all in metric units.
+ * examples of exports from 2023 to 2025, in metric and in US units.
  *
  * The file has no time zone, no name of the baby, and no id for a record.
  *
@@ -14,7 +14,7 @@
 import { type BatchEntry, mapEntries } from "./map.ts";
 import { parseCsv } from "./nara.ts";
 import { lookup, ParseError } from "./parse-error.ts";
-import { momentsOf, type WallTime } from "./timezone.ts";
+import { momentAt, momentsOf, type WallTime } from "./timezone.ts";
 import type { Amount, NeutralEntry, ParsedExport, SourceRef, UnreadRow } from "./types.ts";
 
 const COLUMNS = [
@@ -50,6 +50,12 @@ const TYPES = new Set([
 const MILKS: Record<string, "formula" | "breast milk"> = {
   Formula: "formula",
   "Breast Milk": "breast milk",
+};
+/** Babia has no name of its own for these, so the bottle keeps Huckleberry's. */
+const OTHER_MILKS: Record<string, string> = {
+  "Cow Milk": "Cow milk",
+  "Goat Milk": "Goat milk",
+  "Soy Milk": "Soy milk",
 };
 const DIAPERS: Record<string, "wet" | "dirty" | "both"> = {
   Pee: "wet",
@@ -122,7 +128,8 @@ class Row {
     return { amount, unit };
   }
 
-  private moments(column: Column): string[] | undefined {
+  /** What the export says, with no time zone. */
+  private wall(column: Column): { wall: WallTime; ms: number } | undefined {
     const value = this.get(column);
     if (value === undefined) return undefined;
     const found = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/.exec(value);
@@ -131,14 +138,23 @@ class Row {
     const date = new Date(Date.UTC(year!, month! - 1, day, hour, minute));
     if (!found || year! < 2000 || date.toISOString().slice(0, 16) !== value.replace(" ", "T"))
       this.fail(`cannot read the time in "${column}"`);
-    const moments = momentsOf(wall, this.timeZone);
+    return { wall, ms: date.getTime() };
+  }
+
+  private moments(column: Column): string[] | undefined {
+    const said = this.wall(column);
+    if (!said) return undefined;
+    const moments = momentsOf(said.wall, this.timeZone);
     if (!moments.length)
       this.fail(
         `no clock showed the time in "${column}", because the clocks went forward. Is the time zone correct?`,
       );
-    if (Date.parse(moments[0]!) > Date.now() + MAX_AHEAD_MS)
-      this.fail(`the time in "${column}" is in the future`);
+    this.notAhead(column, Date.parse(moments[0]!));
     return moments;
+  }
+
+  private notAhead(column: Column, ms: number): void {
+    if (ms > Date.now() + MAX_AHEAD_MS) this.fail(`the time in "${column}" is in the future`);
   }
 
   /**
@@ -146,11 +162,28 @@ class Row {
    * recorded length says which one is meant. Without one it is the first, and
    * the plan names the record. `pauses`: the record can be shorter than the time
    * from its start to its end.
+   *
+   * If the clocks change between the start and the end, Huckleberry writes the
+   * end as if they did not: "03-09 20:19" to "03-10 02:36" with "06:16", on a
+   * night when no clock showed 02:36. So the time between the two on paper is
+   * the real one, and only a length that says something else overrules it.
    */
   time(length?: number, pauses = false): { at: string; endedAt?: string; twoMoments?: true } {
     const starts = this.moments("Start") ?? this.fail('no "Start"');
-    const ends = this.moments("End");
-    if (!ends) return { at: starts[0]!, ...(starts.length > 1 ? { twoMoments: true } : {}) };
+    const end = this.wall("End");
+    if (!end) return { at: starts[0]!, ...(starts.length > 1 ? { twoMoments: true } : {}) };
+    // Whole minutes on both sides, so they can be one apart.
+    const agrees = (span: number) =>
+      length === undefined || (length - span <= 1 && (pauses || span - length <= 1));
+    const span = (end.ms - this.wall("Start")!.ms) / 60_000;
+    if (span >= 0 && agrees(span)) {
+      const at = starts[0]!;
+      const ms = Date.parse(at) + span * 60_000;
+      this.notAhead("End", ms);
+      const endedAt = momentAt(ms, this.timeZone);
+      return { at, endedAt, ...(starts.length > 1 ? { twoMoments: true } : {}) };
+    }
+    const ends = this.moments("End")!;
     const all = starts.flatMap((at) =>
       ends.map((endedAt) => ({
         at,
@@ -160,10 +193,7 @@ class Row {
     );
     const possible = all.filter(({ span }) => span >= 0);
     if (!possible.length) this.fail("the end is before the start");
-    // Whole minutes on both sides, so they can be one apart.
-    const agreeing = possible.filter(
-      ({ span }) => length === undefined || (length - span <= 1 && (pauses || span - length <= 1)),
-    );
+    const agreeing = possible.filter((each) => agrees(each.span));
     const [first] = agreeing;
     if (!first) this.fail("the duration and the times disagree");
     const { at, endedAt } = first;
@@ -222,8 +252,17 @@ function breastOf(row: Row): Said & { at: string; twoMoments?: true } {
 
 function diaperOf(row: Row): Said {
   row.only("Duration", "Start Condition", "Start Location", "End Condition");
-  // "Pee", "Poo:large", or "Both, pee:large poo:small".
   const said = row.get("End Condition") ?? "";
+  if (said === "Dry") {
+    // Babia's diapers are wet, dirty or both.
+    if (row.get("Duration") || row.get("Start Condition"))
+      return row.fail("the color or the texture of a poop, but no poop");
+    return {
+      kind: "note",
+      title: ["Dry diaper", row.get("Start Location")].filter(Boolean).join(", "),
+    };
+  }
+  // "Pee", "Poo:large", or "Both, pee:large poo:small".
   const found =
     /^(?:(Pee|Poo)(?::([a-z]+))?|(Both)(?:, (pee|poo):([a-z]+)(?: (?!\4)(pee|poo):([a-z]+))?)?)$/.exec(
       said,
@@ -253,24 +292,26 @@ function diaperOf(row: Row): Said {
 function growthOf(row: Row): Said {
   row.only("Start Condition", "Start Location", "End Condition");
   const weight = row.measured("Start Condition");
-  // Only words, so they stay as Huckleberry wrote them.
+  // Only words. "2.46ft.in" is 2.46 feet, and reads like 2 feet 46 inches.
   const sizes = [
-    ...detail("Height", row.get("Start Location")),
+    ...detail("Height", row.get("Start Location")?.replace(/^([\d.]+)ft\.in$/, "$1 ft")),
     ...detail("Head size", row.get("End Condition")),
   ].join(", ");
   if (!weight) {
     if (!sizes) return row.fail("nothing was measured");
     return { kind: "note", about: "health", title: sizes };
   }
-  // "7.94lbs.oz" can be decimal pounds, or pounds and ounces. No example says
-  // which, and the wrong one is a wrong weight.
-  if (weight.unit === "lbs.oz") return row.fail("cannot read a weight in lbs.oz");
-  if (weight.unit !== "kg") return row.fail('cannot read the unit in "Start Condition"');
-  if (weight.amount < 0.3 || weight.amount > 30) return row.fail("no weight that Babia takes");
+  // "10.99lbs.oz" is 10.99 pounds: exports have more than 15 after the point,
+  // and ounces stop there.
+  if (weight.unit !== "kg" && weight.unit !== "lbs.oz")
+    return row.fail('cannot read the unit in "Start Condition"');
+  const weightUnit = weight.unit === "kg" ? "kg" : "lb";
+  const kilograms = weightUnit === "kg" ? weight.amount : weight.amount * 0.45359237;
+  if (kilograms < 0.3 || kilograms > 30) return row.fail("no weight that Babia takes");
   return {
     kind: "weight",
     weight: weight.amount,
-    weightUnit: "kg",
+    weightUnit,
     ...(sizes ? { sizes } : {}),
   };
 }
@@ -300,6 +341,8 @@ function saidIn(row: Row): Said {
       if (where !== "Bottle") return row.fail('cannot read "Start Location"');
       row.only("Start Condition", "Start Location", "End Condition");
       const milk = lookup(MILKS, row.get("Start Condition"));
+      const label = lookup(OTHER_MILKS, row.get("Start Condition"));
+      if (label) return { kind: "bottle", milk: "unknown", label, ...row.volume("End Condition") };
       if (!milk) return row.fail("unknown milk");
       return { kind: "bottle", milk, ...row.volume("End Condition") };
     }
@@ -327,6 +370,16 @@ function saidIn(row: Row): Said {
       return growthOf(row);
     case "Meds":
       return medsOf(row);
+    case "Solids": {
+      row.only("Start Condition", "End Condition");
+      // "LOVED": how the baby liked it.
+      const liked = row.get("End Condition")?.toLowerCase();
+      return {
+        kind: "baby-food",
+        food: row.get("Start Condition") ?? "",
+        ...(liked ? { amountText: words(liked) } : {}),
+      };
+    }
     case "Pump": {
       row.only("End", "Duration", "Start Condition", "End Condition");
       const [one, other] = [row.volume("Start Condition"), row.volume("End Condition")];

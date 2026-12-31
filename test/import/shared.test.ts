@@ -36,7 +36,7 @@ test("the package makes the same keys as the command line", () => {
     ),
   );
   expect(nameInExport).toBe("");
-  expect(groupUnread(unread).count).toBe(3);
+  expect(groupUnread(unread).count).toBe(2);
   const { actions } = planImport(items, [], new Map(), entries[0]!.at, entries.at(-1)!.at);
   expect(actions.every(({ action }) => action === "create")).toBe(true);
 });
