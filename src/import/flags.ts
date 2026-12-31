@@ -106,6 +106,9 @@ export function readImportFlags(args: string[]): ImportOptions {
     help: values.help === true,
   };
   if (read.help) return read;
+  // An empty shell variable would otherwise count as a flag that is not there.
+  for (const [name, value] of Object.entries(values))
+    if (value === "") throw usage(`--${name} is empty.`, HINT);
   if (read.undo !== undefined) {
     const others = Object.keys(IMPORT_FLAGS).filter(
       (name) => name !== "undo" && name !== "expect" && values[name] !== undefined,

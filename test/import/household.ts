@@ -148,6 +148,7 @@ export class Household {
     const found = this.entries
       .filter((e) => {
         const at = Date.parse(e.at);
+        if (input.baby !== undefined && e.babyId !== input.baby) return false;
         return (at >= start && at < end) || (end >= now && running(e));
       })
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

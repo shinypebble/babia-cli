@@ -25,6 +25,8 @@ export interface SourceRef {
    * export does not say which one it was. The entry has the first.
    */
   twoMoments?: true;
+  /** The export has a length that this kind of entry cannot take. */
+  hadLength?: true;
 }
 
 interface Base {

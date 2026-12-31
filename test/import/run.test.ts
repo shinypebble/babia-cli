@@ -1,6 +1,6 @@
 /** The built CLI, with the sample exports, against a made-up family. */
 import { quote } from "../../src/args.ts";
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test, setDefaultTimeout } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { KEY } from "../fake.ts";
 import type { BatchEntry } from "../../src/import/map.ts";
@@ -17,8 +17,9 @@ function family(): Household {
   open.push(one);
   return one;
 }
-// Each test stops only its own, because the tests run at the same time.
-process.on("exit", () => open.forEach((one) => one.stop()));
+afterAll(() => open.forEach((one) => one.stop()));
+// A send with no answer is tried again after a wait, and a CI machine is slow.
+setDefaultTimeout(30_000);
 
 describe.each(["node", "bun"] as const)("with %s", (runtime) => {
   test("the plan saves nothing, the import saves all, and the undo deletes all", async () => {
@@ -79,7 +80,7 @@ test("a BabyTime export goes in too, with the time zone that it does not name", 
     sample("activity_Mina_202610.txt"),
     "--confirm",
   );
-  expect([code, out.data.saved]).toEqual([0, home.entries.length]);
+  expect([code, out.data.saved, home.entries.length]).toEqual([0, 11, 11]);
   expect(home.entries.find(({ type }) => type === "nursing")?.nursing?.leftMinutes).toBe(20);
 });
 
@@ -316,7 +317,7 @@ test("an undo deletes no more than its preview showed", async () => {
     home.run("node", "--undo", LIST, "--expect", expected, "--confirm");
   // The import went on in the meantime, or another one has the file now.
   home.write(LIST, JSON.stringify(list));
-  for (const wrong of [`${list.id}-20`, "00000000-31", list.id, "x"]) {
+  for (const wrong of [`${list.id}-31-9`, `${list.id}-20`, "00000000-31", list.id, "x"]) {
     const { code, err } = await undo(wrong);
     expect([code, err.message]).toEqual([2, expect.stringContaining("what the preview showed")]);
   }
@@ -556,6 +557,15 @@ test("a long log is read to its end", async () => {
       }),
     );
   const { out } = await home.run("node", ...NARA);
-  expect(out.plan.onlyInBabia.count + out.plan.inBabiaAlready).toBe(450);
+  expect([out.plan.onlyInBabia.count, out.plan.inBabiaAlready]).toEqual([450, 0]);
   expect(out.plan.onlyInBabia.entries).toHaveLength(50);
+});
+
+test("an empty flag is refused, not left out", async () => {
+  const home = family();
+  for (const flag of ["--undo-list", "--tz", "--baby", "--undo"]) {
+    const { code, err } = await home.run("node", ...NARA, flag, "", "--confirm");
+    expect([code, err.message]).toEqual([2, `${flag} is empty.`]);
+  }
+  expect(home.files()).toEqual([]);
 });

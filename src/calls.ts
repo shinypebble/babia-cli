@@ -22,7 +22,7 @@ export async function patiently(call: () => Promise<ToolAnswer>): Promise<ToolAn
       if (!(error instanceof CliError) || error.code !== "rate_limited" || waits >= WAITS)
         throw error;
       const seconds = Number(error.details.retryAfter);
-      if (!(seconds <= LONGEST_WAIT_SECONDS)) throw error;
+      if (!(seconds >= 0 && seconds <= LONGEST_WAIT_SECONDS)) throw error;
       await new Promise((done) => setTimeout(done, seconds * 1000));
     }
   }

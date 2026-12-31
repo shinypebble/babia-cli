@@ -104,7 +104,8 @@ function toWall(parts: string[]): WallTime | undefined {
   ];
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
-  if (clock < 1 || clock > 12 || minute > 59) return undefined;
+  // A year before that is a damaged file.
+  if (year < 2000 || clock < 1 || clock > 12 || minute > 59) return undefined;
   return { year, month, day, hour: (clock % 12) + (parts[5] === "PM" ? 12 : 0), minute };
 }
 
@@ -116,13 +117,13 @@ interface Field extends Line {
 function parseAmount(file: string, field: Field): { amount: number; unit: AmountUnit } {
   const m = /^([\d.]+) \((fl_oz|ml|oz)\)$/.exec(field.value);
   const amount = Number(m?.[1]);
-  if (!m || !(amount > 0))
+  if (!m || !(amount >= 0))
     fail(file, field.line, field.text, 'cannot read the amount (want "120 (ml)")');
   return { amount, unit: m[2] === "ml" ? "ml" : "oz" };
 }
 
 function parseMinutes(file: string, field: Field): number {
-  const m = /^(\d+) \((?:min|분)\)$/.exec(field.value);
+  const m = /^(\d{1,6}) \((?:min|분)\)$/.exec(field.value);
   if (!m) fail(file, field.line, field.text, 'cannot read the duration (want "39 (min)")');
   return Number(m[1]);
 }
@@ -283,6 +284,7 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
     case "Pumped Milk": {
       only("Pumped Milk Total Amount(ml)", "Pumped Milk Total Time", "Duration");
       const total = amount("Pumped Milk Total Amount(ml)");
+      if (duration || minutes("Pumped Milk Total Time")) source.hadLength = true;
       return { ...base, kind: "bottle", milk: "breast milk", ...total };
     }
     case "Formula":
@@ -290,6 +292,7 @@ function parseBlock(file: string, block: Block, timeZone: string): NeutralEntry 
       const label = `${type} Total Amount(ml)`;
       only(label, "Formula Name", "Duration");
       const name = fields.map.get("Formula Name")?.value;
+      if (duration) source.hadLength = true;
       return {
         ...base,
         kind: "bottle",

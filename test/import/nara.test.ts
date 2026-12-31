@@ -107,11 +107,14 @@ test("what the parser does not know stops the import, with the line and no words
     expect(edited(from, to), reason).toThrow(reason);
   // The note in the row above takes two lines, and the count goes on after it.
   expect(edited('"60","ML"', '"60","CUP"')).toThrow(`${NAME}:7:`);
+  let thrown: unknown;
   try {
     edited('"90","ML"', '"90","CUP"')();
   } catch (error) {
-    expect(String(error)).not.toContain("more");
+    thrown = error;
   }
+  expect(String(thrown)).toContain("cannot read the unit");
+  expect(String(thrown)).not.toContain("more");
 });
 
 test("a mixed bottle with one amount says which is missing", () => {

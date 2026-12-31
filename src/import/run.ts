@@ -9,7 +9,7 @@
  *   deletes those, and no other entry.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { listAll, noData, patiently } from "../calls.ts";
 import { callTool } from "../client.ts";
@@ -284,7 +284,9 @@ function describePlan(records: Records, mapped: Mapped, plan: Plan) {
   const create = of("create").map(({ item }) => item);
   const skipped = plan.actions.filter((each) => each.action === "skip");
   const photos = entries.filter(({ photo }) => photo).length;
-  const longBottles = entries.filter((e) => e.kind === "bottle" && e.endedAt).length;
+  const longBottles = entries.filter(
+    (e) => e.kind === "bottle" && (e.endedAt || e.source.hadLength),
+  ).length;
   return {
     records: entries.length,
     from: entries[0]!.at,
@@ -736,18 +738,21 @@ const expectOf = ({ id, saved }: UndoList["content"]) => `${id}-${saved.length}`
 export async function undoImport(options: ImportOptions, token: string): Promise<Outcome> {
   const path = options.undo!;
   const write = options.confirm && !options.dryRun;
-  if (!UndoList.read(path))
-    throw usage(`There is no file ${path}.`, "Name the file that the import made (`undoList`).");
+  const missing = () =>
+    usage(`There is no file ${path}.`, "Name the file that the import made (`undoList`).");
+  if (!existsSync(path)) throw missing();
   if (write) UndoList.lock(path);
-  const undo = UndoList.read(path)!;
+  // Another undo can remove the file until the lock.
+  const undo = UndoList.read(path);
+  if (!undo) throw missing();
   const { content } = undo;
   const times = [...content.saved, ...(content.unanswered ?? []).map(({ entry }) => entry)]
     .map(({ at }) => at)
     .sort((a, b) => Date.parse(a) - Date.parse(b));
   const unknown = content.unanswered?.length ?? 0;
   // The number can only be smaller: then an undo stopped, and goes on now.
-  const [shown, count] = options.expect?.split("-") ?? [content.id, content.saved.length];
-  if (shown !== content.id || !(content.saved.length <= Number(count)))
+  const [shown, count, ...more] = (options.expect ?? expectOf(content)).split("-");
+  if (shown !== content.id || more.length || !(content.saved.length <= Number(count)))
     throw usage(
       `Nothing was deleted. ${path} does not list what the preview showed.`,
       "Another import used the file since. Run the undo without --confirm and --expect, and show the parent what it deletes now.",

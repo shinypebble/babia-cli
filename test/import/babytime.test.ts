@@ -395,3 +395,18 @@ test("an empty line can come before a date", () => {
     "\n2026-09-05 02:15 AM\nType: Pee\n====================\n\n2026-09-05 03:15 AM\nType: Pee\n";
   expect(parseExportText("activity_Mina_202609.txt", text, TZ).entries).toHaveLength(2);
 });
+
+test("an amount of 0 is a note, and a bottle's length is named as left out", () => {
+  const parse = (...lines: string[]) =>
+    parseExportText(
+      "activity_Mina_202609.txt",
+      ["2026-09-05 02:15 AM", ...lines, "===================="].join("\n"),
+      TZ,
+    ).entries[0]!;
+  expect(parse("Type: Formula", "Formula Total Amount(ml): 0 (ml)")).toMatchObject({ amount: 0 });
+  const milk = "Pumped Milk Total Amount(ml): 60 (ml)";
+  expect(parse("Type: Pumped Milk", milk).source.hadLength).toBeUndefined();
+  for (const length of ["Pumped Milk Total Time: 9 (min)", "Duration: 9 (min)"])
+    expect(parse("Type: Pumped Milk", milk, length).source.hadLength).toBe(true);
+  expect(() => parse("Type: Sleep", "Duration: 99999999999999 (min)")).toThrow(ParseError);
+});

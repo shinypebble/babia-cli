@@ -174,8 +174,8 @@ JSONL yourself.
 6. When the parent is happy, delete the export and the file in `undoList`. Both hold
    the family's private data. Without that file, nobody can undo the import.
 
-- An entry that Babia already has at the same minute is skipped. If it differs, the
-  import names it in `differs` and does not change it.
+- An entry of the same kind that Babia already has at the same minute is skipped. If
+  its details differ, the import names it in `differs` and does not change it.
 - If the command stops, run the same command again in the same folder. It goes on
   from there, and saves nothing twice. This holds for exit code 7 too.
 - After a call with no answer, an entry can be the import's or a parent's own. The
@@ -197,7 +197,7 @@ JSONL
 ```
 
 That way has no plan and no undo. Before you send the lines, read what Babia has in
-that time with `entry list --all`, and leave out what is there. Keep the `id` of each
+that time with `entry list --all`, and leave out each event that is there already. Keep the `id` of each
 saved entry in a private file, because `entry delete-many` needs them.
 
 ## Confirm
