@@ -751,8 +751,8 @@ export async function undoImport(options: ImportOptions, token: string): Promise
     .sort((a, b) => Date.parse(a) - Date.parse(b));
   const unknown = content.unanswered?.length ?? 0;
   // The number can only be smaller: then an undo stopped, and goes on now.
-  const [shown, count, ...more] = (options.expect ?? expectOf(content)).split("-");
-  if (shown !== content.id || more.length || !(content.saved.length <= Number(count)))
+  const [, shown, count] = /^(.+)-(\d+)$/.exec(options.expect ?? expectOf(content)) ?? [];
+  if (shown !== content.id || !(content.saved.length <= Number(count)))
     throw usage(
       `Nothing was deleted. ${path} does not list what the preview showed.`,
       "Another import used the file since. Run the undo without --confirm and --expect, and show the parent what it deletes now.",

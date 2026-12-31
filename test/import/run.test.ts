@@ -317,7 +317,14 @@ test("an undo deletes no more than its preview showed", async () => {
     home.run("node", "--undo", LIST, "--expect", expected, "--confirm");
   // The import went on in the meantime, or another one has the file now.
   home.write(LIST, JSON.stringify(list));
-  for (const wrong of [`${list.id}-31-9`, `${list.id}-20`, "00000000-31", list.id, "x"]) {
+  for (const wrong of [
+    `${list.id}-Infinity`,
+    `${list.id}-31-9`,
+    `${list.id}-20`,
+    "00000000-31",
+    list.id,
+    "x",
+  ]) {
     const { code, err } = await undo(wrong);
     expect([code, err.message]).toEqual([2, expect.stringContaining("what the preview showed")]);
   }
