@@ -177,6 +177,14 @@ export const GLOBAL_FLAGS = {
     type: "boolean",
     help: "Only entry import: read JSONL from stdin, one entry on each line.",
   },
+  all: {
+    type: "boolean",
+    help: "Only entry list: every entry of the range, not only the newest 200, as JSON without `text`.",
+  },
+  "data-only": {
+    type: "boolean",
+    help: "JSON without `text`, which says the same in words. Only `text` says who logged an entry.",
+  },
   json: {
     type: "boolean",
     help: "JSON answers. This is the default when stdout is not a terminal.",
@@ -184,3 +192,11 @@ export const GLOBAL_FLAGS = {
   "token-file": { type: "string", help: "Read the API key from this file." },
   help: { type: "boolean", help: "Show the help for a command." },
 } as const;
+
+/** Whether a flag of the CLI does something for this command. */
+export function takes({ name, tool }: Command, flag: string): boolean {
+  if (flag === "confirm" || flag === "dry-run") return !tool.readOnly;
+  if (flag === "stdin") return name === "entry import";
+  if (flag === "all") return name === "entry list";
+  return flag !== "data-only" || tool.readOnly;
+}

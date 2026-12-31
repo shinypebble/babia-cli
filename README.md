@@ -7,26 +7,31 @@ The command line for [Babia](https://babia.app), the shared baby log. It is
 made for scripts, imports, and AI agents that have a shell.
 
 ```sh
-bun x --bun @shinypebbletech/babia --help
+bun x --silent --bun @shinypebbletech/babia --help
 ```
 
 It runs with [Bun](https://bun.sh), and it has no dependencies to install.
-`bunx` is the same as `bun x`. Without Bun, use
-`npx --yes @shinypebbletech/babia` with Node 22.4 or later. After
+Nothing runs when it is installed. `bunx` is the same as `bun x`, and `--silent`
+keeps Bun's own lines out of stderr. Without Bun, use
+`npx --no-update-notifier --yes @shinypebbletech/babia` with Node 22.4 or later. After
 `npm install -g @shinypebbletech/babia`, the command is `babia`.
+
+`babia --version` prints the version. Bun looks for a new one once a day. To get it
+now, run the command one time with `@shinypebbletech/babia@latest`. If you
+installed it, install it again. [SKILL.md](SKILL.md) says how to pin a version.
 
 ## Set up
 
-1. Make an API key at <https://babia.app/settings#account>, under API keys, in
+1. Make an API key at <https://babia.app/settings#api-keys>, under API keys, in
    your own browser. If an AI agent will use the key, paste it into the agent's
    secure form for secrets, never into the chat. [SKILL.md](SKILL.md) has the
    steps for the agent.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;
-   - the system's keychain: `pbpaste | bun x --bun @shinypebbletech/babia auth login`. Only Bun
+   - the system's keychain: `pbpaste | bun x --silent --bun @shinypebbletech/babia auth login`. Only Bun
      can read the keychain, and Node cannot.
-3. Run `bun x --bun @shinypebbletech/babia auth status`.
+3. Run `bun x --silent --bun @shinypebbletech/babia auth status`.
 
 A key can read, change, and delete the entries of your family. Keep it secret.
 The CLI sends it only to `api.babia.app`. For a test, `BABIA_URL` can name
@@ -35,13 +40,14 @@ The CLI sends it only to `api.babia.app`. For a test, `BABIA_URL` can name
 ## Use
 
 The examples say `babia` for short. With no install, write
-`bun x --bun @shinypebbletech/babia` in its place.
+`bun x --silent --bun @shinypebbletech/babia` in its place.
 
 ```sh
 babia baby list
 babia nursing log --left-minutes 10 --right-minutes 5 --confirm
 babia bottle log --amount 3 --unit oz --minutes-ago 20 --confirm
 babia entry list --hours 24
+babia entry list --start 2026-01-01 --all > entries.json
 babia entry import --stdin --confirm < report.jsonl
 ```
 

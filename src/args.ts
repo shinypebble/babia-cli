@@ -1,5 +1,5 @@
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { type Command, type Flag, flagsOf, GLOBAL_FLAGS } from "./commands.ts";
+import { type Command, type Flag, flagsOf, GLOBAL_FLAGS, takes } from "./commands.ts";
 import { usage } from "./errors.ts";
 import { WITH_BUN, WITH_BUN_ON_NODE, WITH_NPX } from "./run.ts";
 
@@ -9,16 +9,23 @@ export interface Globals {
   input: string | undefined;
   stdin: boolean;
   json: boolean;
+  all: boolean;
+  dataOnly: boolean;
   tokenFile: string | undefined;
   help: boolean;
 }
 
 type Options = NonNullable<ParseArgsConfig["options"]>;
 
+/** The flags that are only for some commands that read the log. Another command refuses them. */
+const READ_FLAGS = ["all", "data-only"];
+
 /** Read the flags after a command's words. An unknown, doubled, or stray one is refused. */
-export function readFlags(args: string[], flags: Flag[], command: string) {
+export function readFlags(args: string[], flags: Flag[], command: string, refused = READ_FLAGS) {
   const options: Options = {};
-  for (const [name, { type }] of Object.entries(GLOBAL_FLAGS)) options[name] = { type };
+  for (const [name, { type }] of Object.entries(GLOBAL_FLAGS))
+    if (!refused.includes(name)) options[name] = { type };
+  options.help = { type: "boolean", short: "h" };
   for (const { flag, kind } of flags)
     if (kind) options[flag] = { type: kind === "boolean" ? "boolean" : "string" };
   let values: Record<string, unknown>;
@@ -46,6 +53,8 @@ export function readFlags(args: string[], flags: Flag[], command: string) {
     input: values.input as string | undefined,
     stdin: values.stdin === true,
     json: values.json === true,
+    all: values.all === true,
+    dataOnly: values["data-only"] === true,
     tokenFile: values["token-file"] as string | undefined,
     help: values.help === true,
   };
@@ -63,7 +72,8 @@ export function readFlags(args: string[], flags: Flag[], command: string) {
 }
 
 export function readCommand(command: Command, args: string[]) {
-  return readFlags(args, flagsOf(command.tool), command.name);
+  const refused = READ_FLAGS.filter((flag) => !takes(command, flag));
+  return readFlags(args, flagsOf(command.tool), command.name, refused);
 }
 
 /** A word for a POSIX shell. */

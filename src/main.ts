@@ -4,9 +4,9 @@ import pkg from "../package.json";
 import { confirming, type Globals, pinTimes, readCommand, readFlags, waited } from "./args.ts";
 import { findToken, forgetToken, saveToken } from "./auth.ts";
 import { callTool, type ToolAnswer, useProxy } from "./client.ts";
-import { type Command, COMMANDS, findCommand } from "./commands.ts";
+import { type Command, COMMANDS, findCommand, takes } from "./commands.ts";
 import { CliError, EXIT, usage, reasons } from "./errors.ts";
-import { commandHelp, EXTRA_COMMANDS, mainHelp } from "./help.ts";
+import { commandHelp, EXTRA_COMMANDS, type ExtraCommand, extraHelp, mainHelp } from "./help.ts";
 import { problems } from "./validate.ts";
 
 const BATCH = 20;
@@ -189,6 +189,118 @@ function range(numbers: number[]): string {
   return first === last ? `Line ${first}` : `Lines ${first} to ${last}`;
 }
 
+/**
+ * Make a call, and wait if the minute limit refuses it. The limit refuses a
+ * call before Babia reads it, so it is safe to send again.
+ */
+async function patiently(call: () => Promise<ToolAnswer>): Promise<ToolAnswer> {
+  for (let waits = 0; ; waits++) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!(error instanceof CliError) || error.code !== "rate_limited" || waits >= WAITS)
+        throw error;
+      const seconds = Number(error.details.retryAfter);
+      if (!(seconds <= LONGEST_WAIT_SECONDS)) throw error;
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+    }
+  }
+}
+
+/** The parts of an entry list that `--all` reads. */
+interface Page {
+  now?: string;
+  since: string;
+  until?: string | null;
+  entries: {
+    id: string;
+    type: string;
+    at: string;
+    endedAt: string | null;
+    nursing?: { running: boolean };
+  }[];
+  more: boolean;
+}
+
+/** The page, or an error if a part is missing: a wrong page must not end the list early. */
+function readPage(data: unknown): Page {
+  const timed = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  if (
+    !isObject(data) ||
+    typeof data.more !== "boolean" ||
+    !timed(data.since) ||
+    !Array.isArray(data.entries) ||
+    !data.entries.every(
+      (entry) =>
+        isObject(entry) &&
+        typeof entry.id === "string" &&
+        typeof entry.type === "string" &&
+        timed(entry.at) &&
+        (entry.endedAt === null || timed(entry.endedAt)) &&
+        (entry.type !== "nursing" ||
+          (isObject(entry.nursing) && typeof entry.nursing.running === "boolean")),
+    )
+  )
+    throw noData();
+  return data as unknown as Page;
+}
+
+/** A nap or a nursing feed that is still in progress. */
+function running({ type, endedAt, nursing }: Page["entries"][number]): boolean {
+  return (type === "sleep" && !endedAt) || nursing?.running === true;
+}
+
+/** Babia's answer has no data that a program can read, or not all of it. */
+function noData(): CliError {
+  return new CliError(
+    EXIT.unavailable,
+    "no_data",
+    "The answer from Babia does not have the data that this version of the CLI reads.",
+    "Run the command without --all and --data-only, or update the CLI.",
+    { outcomeUnknown: false },
+  );
+}
+
+/**
+ * Every entry of a range, newest first. Babia lists 200 in one call, before
+ * `end`, and two entries can have the same time. So each page starts one
+ * millisecond after the last entry of the page before it, and what comes twice
+ * is dropped. A page that reaches now also has the naps and feeds in progress,
+ * however old, so there they do not say how far the page went.
+ */
+async function listAll(
+  command: Command,
+  input: Record<string, unknown>,
+  token: string,
+): Promise<unknown> {
+  const found = new Map<string, Page["entries"][number]>();
+  const { hours: _, ...rest } = input;
+  let first: Page | undefined;
+  let end = Infinity;
+  for (let next = input; ;) {
+    const { data } = await patiently(() =>
+      callTool(command.tool.name, next, { token, readOnly: true }),
+    );
+    const page = readPage(data);
+    first ??= page;
+    for (const entry of page.entries) if (!found.has(entry.id)) found.set(entry.id, entry);
+    if (!page.more) break;
+    const past = page.until && page.now && Date.parse(page.until) < Date.parse(page.now);
+    const reached = page.entries
+      .filter((entry) => past || !running(entry))
+      .map(({ at }) => Date.parse(at));
+    const before = end;
+    end = Math.min(...reached) + 1;
+    if (!(end < before))
+      throw new Error(
+        "A whole page of entries has the same time, so the CLI cannot read the entries before it.",
+      );
+    next = { ...rest, start: first.since, end: new Date(end).toISOString() };
+  }
+  const entries = [...found.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return { ...first, entries, more: false };
+}
+
 /** Save the entries in batches of 20. Each batch is all or nothing, but the whole import is not. */
 async function saveLines(command: Command, lines: Line[], token: string): Promise<void> {
   const saved: unknown[] = [];
@@ -196,42 +308,36 @@ async function saveLines(command: Command, lines: Line[], token: string): Promis
   const began = performance.now();
   for (let start = 0; start < lines.length; start += BATCH) {
     const batch = lines.slice(start, start + BATCH);
-    let answer: ToolAnswer | undefined;
-    for (let waits = 0; !answer; waits++) {
-      const minutes = Math.round((performance.now() - began) / 60_000);
-      const input = { entries: batch.map(({ entry }) => waited(entry, minutes)) };
-      try {
-        answer = await callTool(command.tool.name, input, { token, readOnly: false });
-      } catch (error) {
-        if (!(error instanceof CliError)) throw error;
-        const seconds = Number(error.details.retryAfter);
-        // The limit refuses a call before Babia reads it, so it is safe to send again.
-        if (error.code === "rate_limited" && waits < WAITS && seconds <= LONGEST_WAIT_SECONDS) {
-          await new Promise((done) => setTimeout(done, seconds * 1000));
-          continue;
-        }
-        const numbers = (some: Line[]) => some.map(({ line }) => line);
-        const progress = {
-          savedLines: numbers(lines.slice(0, start)),
-          failedLines: numbers(batch),
-          notSentLines: numbers(lines.slice(start + BATCH)),
-        };
-        const told = [
-          start && `${range(progress.savedLines)}: saved, do not send again.`,
-          `${range(progress.failedLines)}: ${error.details.outcomeUnknown ? "maybe saved" : "not saved"}.`,
-          // Babia names a wrong entry by its place in the call, not in the file.
-          error.exitCode === EXIT.refused &&
-            `Babia counts from 1 in each batch: its entry 1 is line ${batch[0]?.line}.`,
-          progress.notSentLines.length && `${range(progress.notSentLines)}: not sent.`,
-        ].filter(Boolean);
-        throw new CliError(
-          error.exitCode,
-          error.code,
-          `${error.message}\n${told.join(" ")}`,
-          error.remediation,
-          { ...error.details, ...progress, savedEntries: saved },
-        );
-      }
+    let answer: ToolAnswer;
+    try {
+      answer = await patiently(() => {
+        const minutes = Math.round((performance.now() - began) / 60_000);
+        const input = { entries: batch.map(({ entry }) => waited(entry, minutes)) };
+        return callTool(command.tool.name, input, { token, readOnly: false });
+      });
+    } catch (error) {
+      if (!(error instanceof CliError)) throw error;
+      const numbers = (some: Line[]) => some.map(({ line }) => line);
+      const progress = {
+        savedLines: numbers(lines.slice(0, start)),
+        failedLines: numbers(batch),
+        notSentLines: numbers(lines.slice(start + BATCH)),
+      };
+      const told = [
+        start && `${range(progress.savedLines)}: saved, do not send again.`,
+        `${range(progress.failedLines)}: ${error.details.outcomeUnknown ? "maybe saved" : "not saved"}.`,
+        // Babia names a wrong entry by its place in the call, not in the file.
+        error.exitCode === EXIT.refused &&
+          `Babia counts from 1 in each batch: its entry 1 is line ${batch[0]?.line}.`,
+        progress.notSentLines.length && `${range(progress.notSentLines)}: not sent.`,
+      ].filter(Boolean);
+      throw new CliError(
+        error.exitCode,
+        error.code,
+        `${error.message}\n${told.join(" ")}`,
+        error.remediation,
+        { ...error.details, ...progress, savedEntries: saved },
+      );
     }
     const { entries } = (answer.data ?? {}) as { entries?: unknown[] };
     saved.push(...(entries ?? []));
@@ -245,7 +351,7 @@ async function saveLines(command: Command, lines: Line[], token: string): Promis
 
 async function run(command: Command, args: string[]): Promise<void> {
   const { globals, fields } = readCommand(command, args);
-  if (globals.json) asJson = true;
+  if (globals.json || globals.all || globals.dataOnly) asJson = true;
   if (globals.help) return void process.stdout.write(`${commandHelp(command)}\n`);
   const { tool } = command;
   // --token-file takes a path. A key in its place would be shown by a preview.
@@ -286,14 +392,32 @@ async function run(command: Command, args: string[]): Promise<void> {
   if (!tool.readOnly && (globals.dryRun || !globals.confirm))
     return preview(command, [{ input: pinTimes(input), destructive: tool.destructive }], globals);
   const { token } = await findToken(globals.tokenFile);
-  const answer = await callTool(tool.name, input, { token, readOnly: tool.readOnly });
-  print({ ok: true, command: command.name, ...answer }, answer.text);
+  if (globals.all)
+    return print(
+      { ok: true, command: command.name, data: await listAll(command, input, token) },
+      "",
+    );
+  const { data, text } = await callTool(tool.name, input, { token, readOnly: tool.readOnly });
+  if (globals.dataOnly && data === null) throw noData();
+  const more = (data as { more?: unknown } | null)?.more === true && takes(command, "all");
+  const hint = "There are older entries. Add --all to get every entry of the range.";
+  print(
+    {
+      ok: true,
+      command: command.name,
+      data,
+      ...(globals.dataOnly ? {} : { text }),
+      ...(more ? { hint } : {}),
+    },
+    more ? `${text}\n${hint}` : text,
+  );
 }
 
 async function auth(verb: string, args: string[]): Promise<void> {
   const { globals } = readFlags(args, [], `auth ${verb}`);
   if (globals.json) asJson = true;
-  if (globals.help) return void process.stdout.write(`${mainHelp()}\n`);
+  if (globals.help)
+    return void process.stdout.write(`${extraHelp(`auth ${verb}` as ExtraCommand)}\n`);
   noDryRun(globals);
   refuseKeys(globals.tokenFile ?? "");
   if (verb === "login") {
@@ -341,6 +465,8 @@ async function main(argv: string[]): Promise<void> {
   const words = argv.filter((word) => !["--help", "-h", "--json"].includes(word));
   const asked = argv.includes("--help") || argv.includes("-h");
   if (first === "agent" && words.length === 1 && !asked) return void process.stdout.write(guide);
+  if (asked && (first === "agent" || first === "schema"))
+    return void process.stdout.write(`${extraHelp(first)}\n`);
   const groups = [...Object.keys(COMMANDS), ...Object.keys(EXTRA_COMMANDS)];
   if (asked && words.length === 1 && groups.some((each) => each.split(" ")[0] === first))
     return void process.stdout.write(`${mainHelp()}\n`);

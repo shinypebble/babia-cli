@@ -13,21 +13,42 @@ the parent said. Never guess minutes, amounts, or times.
 Run it with no install:
 
 ```sh
-bun x --bun @shinypebbletech/babia <command>
+bun x --silent --bun @shinypebbletech/babia <command>
 ```
 
 This works also where the `bunx` program is missing. Without Bun, use
-`npx --yes @shinypebbletech/babia <command>` with Node 22.4 or later.
+`npx --no-update-notifier --yes @shinypebbletech/babia <command>` with Node 22.4
+or later. Keep the quiet flags, because without them Bun and npm add their own
+lines to stderr, and the errors there are no longer JSON.
 
-The npm package is `@shinypebbletech/babia`. The commands below say `babia` for
-short, so write `bun x --bun @shinypebbletech/babia` in its place.
+The commands below say `babia` for short, so write
+`bun x --silent --bun @shinypebbletech/babia` in its place.
+
+## The version
+
+- `babia --version` prints the version that you run.
+- Bun looks for a new version once a day. To get it now, run
+  `bun x --silent --bun @shinypebbletech/babia@latest --version` one time. The
+  plain command then runs that version too. Do this also if the CLI does not know
+  a command or a flag that is in this guide.
+- Do not write `@latest` in each command. Bun then asks the npm registry every
+  time, which is slower, and many commands at once wait for each other.
+- The package is one file. It has no dependencies, and nothing runs when it is
+  installed. To make sure of the second for later versions too, add
+  `--ignore-scripts` after `bun x`.
+- For a job that runs with nobody watching, pin a version that you know:
+  `@shinypebbletech/babia@<version>`. Add the version to a printed `confirm`
+  command too. A pinned command gets no fixes until you change the number.
+- To skip versions that are very new, add `--minimum-release-age 259200` after
+  `bun x`. Bun then takes the newest version that is three days old or more. If
+  there is none, it stops with exit code 1.
 
 ## The key
 
 The CLI reads the parent's API key from `BABIA_TOKEN`, then from the file in
 `--token-file`. If you already hold a key for `api.babia.app`, start at step 3.
 
-1. Ask the parent to open <https://babia.app/settings#account> in their own
+1. Ask the parent to open <https://babia.app/settings#api-keys> in their own
    browser, make a key under API keys, and copy it. Suggest a name that says
    where the key is, such as "Muse". Babia shows the key only once.
 2. Give the parent your secure form for secrets, in the same message. The host is
@@ -91,6 +112,27 @@ babia entry edit --entry-id <id> --left-minutes 12 --confirm
 babia entry delete --entry-id <id> --confirm
 ```
 
+## Read a long time
+
+```sh
+babia entry list --start 2026-01-01 --all > entries.json
+```
+
+- `entry list` gives the newest 200 entries at most. A range that reaches now also
+  has each nap and nursing feed in progress, even one that began before the range.
+  If `data` has `"more": true`, there are older entries: do not call the list the
+  whole history.
+- `--all` gets every entry of the range and ends with `"more": false`. It asks
+  Babia at least once for each 200 entries. If one of those calls fails, it prints an
+  error and no entries, so what it prints is complete.
+  The file is then empty, so look at the exit code before you use it.
+- Use `--all`, and do not move `--end` yourself. A time in `--end` is not part of
+  the range, so you can lose an entry that has the same time as another one.
+- Each answer has `data`, and `text` with the same in words, which is about a
+  quarter of a long list. To read less, add `--data-only` to a command that
+  changes nothing. Only `text` says who logged or changed an entry, so keep it for
+  that question. `--all` never has it.
+
 ## Many entries at once
 
 `babia entry import --stdin` reads JSONL, one entry on each line. `babia schema
@@ -128,18 +170,47 @@ After a write, tell the parent what was saved, in the words of `text`. If a
 message names a tool such as `edit_entry`, `babia schema` has the command for
 it.
 
+## Limits
+
+One key can make 500 calls a day. It can also make 60 calls with no full minute
+between them. That count starts again only after a minute with no call, so one call
+every 30 seconds reaches it too.
+
+- Each command that asks Babia is one call, also `auth status` and a call that
+  fails. `entry import` makes one for each 20 entries, and `entry list --all` at
+  least one for each 200. Help, `schema`, `agent`, and a write without `--confirm` make none.
+- Keep the answer of `baby list`. Read all babies with one `entry list`, whose
+  `alerts` are those of `alert list`. Do not ask in a loop. For many entries, use
+  `entry import`.
+- Exit code 6 with the `code` `rate_limited`: that call saved nothing. Tell the
+  parent that the entry is late and not lost. Wait `retryAfter` seconds, and do
+  not try before that, because each try uses one of the 500. Then send the command
+  one more time, with these changes:
+  - Add the minutes that you waited to `--minutes-ago`. An entry with no time is
+    saved about a minute late, and that is fine.
+  - Before an `entry edit` with `newest` in its `--input`, make sure that the newest
+    entry is still the same, because the other parent can log one while you wait.
+  - If an import stopped, a part of it can be saved. Send only the lines in
+    `failedLines` and `notSentLines`.
+- Exit code 6 with the `code` `daily_quota`: tell the parent, because the wait can
+  be hours. `retryAfter` says how long. If you send a new entry later, add its
+  time with `--at`. For a nursing feed, that is the start, so ask the parent.
+- `entry import --stdin` and `entry list --all` wait for the minute by themselves.
+
 ## When it fails
 
 Answers are JSON on stdout. Errors are JSON on stderr, with a `remediation`. In
-a terminal, both are plain text: add `--json` to get JSON there.
+a terminal, both are plain text: add `--json` to get JSON there. If Bun or npm
+cannot get the package, stderr has their own words, and the exit code is 1.
 
 | Exit code | Meaning                         | What to do                                             |
 | --------- | ------------------------------- | ------------------------------------------------------ |
+| 1         | The CLI did not start, or broke | Read stderr. It can be plain text.                     |
 | 2         | Wrong command, flag, or input   | Correct it. Nothing was sent.                          |
 | 3         | No key, or Babia refused it     | Ask the parent to put a new key in the secure storage. |
 | 4         | A write without `--confirm`     | See "Confirm" above.                                   |
 | 5         | Babia refused the change        | Read `message`, and ask the parent if you need to.     |
-| 6         | Too many calls with this key    | Wait for `retryAfter` seconds.                         |
+| 6         | Too many calls with this key    | See "Limits" above.                                    |
 | 7         | No answer. A write may be saved | See below.                                             |
 
 After exit code 7, look for the entry before you send it again. `babia entry

@@ -3,6 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pkg from "../package.json";
+import { COMMANDS } from "../src/commands.ts";
+import { EXTRA_COMMANDS } from "../src/help.ts";
 import { type Answer, babia, fake, KEY, ok, refusedKey } from "./fake.ts";
 
 /** Whether this Node lets the CLI turn the proxy on by itself (24.14 or later). */
@@ -110,7 +112,9 @@ describe("a write without --confirm", () => {
 
   test("names npx if the CLI was started with it", async () => {
     const { out } = await babia("node", nursing, { npm_command: "exec" });
-    expect(JSON.parse(out).confirm).toStartWith("npx --yes @shinypebbletech/babia nursing log ");
+    expect(JSON.parse(out).confirm).toStartWith(
+      "npx --no-update-notifier --yes @shinypebbletech/babia nursing log ",
+    );
   });
 });
 
@@ -422,8 +426,10 @@ describe("from the first review", () => {
     const env = { npm_command: "exec", npm_config_user_agent: "bun/1.5.0 npm/? node/v24" };
     const start = async (runtime: "node" | "bun") =>
       JSON.parse((await babia(runtime, nursing, env)).out).confirm;
-    expect(await start("bun")).toStartWith("bun x --bun @shinypebbletech/babia nursing log ");
-    expect(await start("node")).toStartWith("bun x @shinypebbletech/babia nursing log ");
+    expect(await start("bun")).toStartWith(
+      "bun x --silent --bun @shinypebbletech/babia nursing log ",
+    );
+    expect(await start("node")).toStartWith("bun x --silent @shinypebbletech/babia nursing log ");
   });
 
   test("a preview pins the times inside a list of entries", async () => {
@@ -456,12 +462,8 @@ describe("from the first review", () => {
   });
 
   test("help and the guide answer where an agent looks for them", async () => {
-    for (const args of [
-      ["nursing", "--help"],
-      ["schema", "--help"],
-      ["agent", "--help"],
-    ]) {
-      const { out, code } = await babia("node", args);
+    for (const group of ["nursing", "auth"]) {
+      const { out, code } = await babia("node", [group, "--help"]);
       expect(code).toBe(0);
       expect(out).toContain("Usage: babia <command>");
     }
@@ -469,5 +471,171 @@ describe("from the first review", () => {
     const { out, code } = await babia("node", ["agent", "--json"]);
     expect(code).toBe(0);
     expect(out).toContain("# Babia from the command line");
+  });
+});
+
+describe("help of every command", () => {
+  const names = [...Object.keys(COMMANDS), ...Object.keys(EXTRA_COMMANDS)];
+  for (const name of names)
+    test(name, async () => {
+      for (const flag of ["--help", "-h"]) {
+        const { out, code } = await babia("node", [...name.split(" "), flag]);
+        expect(code).toBe(0);
+        expect(out).toStartWith(`babia ${name}`);
+      }
+    });
+
+  test("schema shows its own help also after a command's name", async () => {
+    const { out, code } = await babia("node", ["schema", "nursing", "log", "--help"]);
+    expect(code).toBe(0);
+    expect(out).toStartWith("babia schema");
+  });
+});
+
+describe("entry list", () => {
+  interface Listed {
+    id: string;
+    type: string;
+    at: string;
+    endedAt: string | null;
+  }
+  const START = Date.parse("2026-01-01T00:00:00.000Z");
+  /** 450 entries, three at each time, so that a page ends between two of the same time. */
+  const log: Listed[] = Array.from({ length: 450 }, (_, index) => ({
+    id: `e${String(index).padStart(3, "0")}`,
+    type: "diaper",
+    at: new Date(START + Math.floor(index / 3) * 60_000).toISOString(),
+    endedAt: null,
+  })).reverse();
+  const nap = { ...log.at(-10)!, id: "nap", type: "sleep" };
+  /** As Babia lists them: before `end`, 200 at most, and a page that reaches now adds the open nap. */
+  const list: Answer = ({ body }) => {
+    const { start, end } = body.params.arguments as { start?: string; end?: string };
+    const all = [...log, nap].sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
+    const found = all.filter(
+      ({ at }) =>
+        (!end || Date.parse(at) < Date.parse(end)) && Date.parse(at) >= Date.parse(start ?? "2026"),
+    );
+    const entries = found.slice(0, 200);
+    if (!end && !entries.includes(nap)) entries.push(nap);
+    return ok("Entries.", {
+      now: "2026-02-01T00:00:00.000Z",
+      until: end ?? null,
+      since: "2026-01-01T00:00:00.000Z",
+      entries,
+      more: found.length > 200,
+      status: "card",
+    });
+  };
+
+  test("--all gets every entry once, newest first", async () => {
+    for (const args of [["--start", "2026-01-01"], ["--hours", "168"], []]) {
+      const { seen, env } = serve(list);
+      const { out, code } = await babia("node", ["entry", "list", ...args, "--all"], env);
+      expect(code).toBe(0);
+      const { data, text } = JSON.parse(out) as {
+        data: { entries: Listed[]; more: boolean; status: string };
+        text?: string;
+      };
+      expect(text).toBeUndefined();
+      expect(data.more).toBe(false);
+      expect(data.status).toBe("card");
+      expect(data.entries).toHaveLength(451);
+      expect(new Set(data.entries.map(({ id }) => id)).size).toBe(451);
+      const times = data.entries.map(({ at }) => at);
+      expect(times).toEqual(times.toSorted().reverse());
+      expect(seen).toHaveLength(3);
+      // The first page's own start, because `hours` would count back from the new end.
+      for (const { body } of seen.slice(1)) {
+        expect(body.params.arguments.hours).toBeUndefined();
+        expect(body.params.arguments.start).toBeString();
+      }
+    }
+  });
+
+  test("--all goes on past an open nap that is the last of a page", async () => {
+    const at = (minute: number) => new Date(START + minute * 60_000).toISOString();
+    const all: Listed[] = [
+      ...log.slice(0, 199).map((entry) => ({ ...entry, at: at(9) })),
+      { ...nap, at: at(8) },
+      { ...log[300]!, at: at(7) },
+    ];
+    const { env } = serve(({ body }) => {
+      const { end } = body.params.arguments as { end?: string };
+      const found = all.filter((entry) => !end || Date.parse(entry.at) < Date.parse(end));
+      const [now, since] = [at(60), at(0)];
+      const entries = found.slice(0, 200);
+      return ok("Entries.", { now, since, until: end ?? null, entries, more: found.length > 200 });
+    });
+    const { out, code } = await babia("node", ["entry", "list", "--all"], env);
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data.entries).toHaveLength(201);
+  });
+
+  test("--all prints no entries if one page fails, or if it cannot go on", async () => {
+    const failing = serve((call, count) =>
+      count === 2 ? new Response("oops", { status: 502 }) : list(call, count),
+    );
+    const failed = await babia("node", ["entry", "list", "--all"], failing.env);
+    expect([failed.code, failed.out]).toEqual([7, ""]);
+    const entries = log.slice(0, 200).map((entry) => ({ ...entry, at: log[0]!.at }));
+    const stuck = serve(() => ok("Entries.", { since: log[0]!.at, entries, more: true }));
+    const stopped = await babia("node", ["entry", "list", "--all"], stuck.env);
+    expect([stopped.code, stopped.out]).toEqual([1, ""]);
+    expect(stuck.seen).toHaveLength(2);
+  });
+
+  test("an answer without the data is an error, and not an empty or short list", async () => {
+    const [entry] = log;
+    const since = entry!.at;
+    for (const data of [
+      null,
+      { since, entries: [entry] },
+      { entries: [entry], more: true },
+      { since, more: false },
+      { since, entries: [{ ...entry, id: undefined }], more: false },
+      { since, entries: [{ ...entry, at: "3 pm" }], more: true },
+      { since, entries: [{ ...nap, type: undefined }], more: true },
+      { since, entries: [{ ...nap, endedAt: undefined }], more: true },
+      { since, entries: [{ ...entry, type: "nursing" }], more: true },
+    ]) {
+      const { env } = serve(() => ok("Entries.", data));
+      const { out, err, code } = await babia("node", ["entry", "list", "--all"], env);
+      expect([code, out, JSON.parse(err).error.code]).toEqual([7, "", "no_data"]);
+    }
+    const { env } = serve(() => ok("Babies.", null));
+    expect((await babia("node", ["baby", "list", "--data-only"], env)).code).toBe(7);
+    expect((await babia("node", ["baby", "list"], env)).code).toBe(0);
+  });
+
+  test("--all waits for the minute limit", async () => {
+    const { seen, env } = serve((call, count) =>
+      count === 2 ? refusedKey(429, "rate_limited", 1) : list(call, count),
+    );
+    const { out, code } = await babia("node", ["entry", "list", "--all"], env);
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data.entries).toHaveLength(451);
+    expect(seen).toHaveLength(4);
+  });
+
+  test("a list that is not complete names --all, and --data-only leaves out text", async () => {
+    const { env } = serve(list);
+    const plain = JSON.parse((await babia("node", ["entry", "list"], env)).out);
+    expect(plain.text).toBe("Entries.");
+    expect(plain.hint).toContain("--all");
+    const less = JSON.parse((await babia("node", ["entry", "list", "--data-only"], env)).out);
+    expect(less.data).toEqual(plain.data);
+    expect(less.text).toBeUndefined();
+  });
+
+  test("another command refuses the two flags", async () => {
+    const { seen, env } = serve(never);
+    for (const args of [
+      ["baby", "list", "--all"],
+      ["auth", "status", "--data-only"],
+      ["entry", "delete", "--entry-id", crypto.randomUUID(), "--data-only", "--confirm"],
+    ])
+      expect((await babia("bun", args, env)).code).toBe(2);
+    expect(seen).toHaveLength(0);
   });
 });
