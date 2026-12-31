@@ -186,8 +186,8 @@ every 30 seconds reaches it too.
   parent that the entry is late and not lost. Wait `retryAfter` seconds, and do
   not try before that, because each try uses one of the 500. Then send the command
   one more time, with these changes:
-  - Add the minutes that you waited to `--minutes-ago`. An entry with no time is
-    saved about a minute late, and that is fine.
+  - Add the minutes that you waited to `--minutes-ago` and to `--ended-minutes-ago`.
+    An entry with no time is saved about a minute late, and that is fine.
   - Before an `entry edit` with `newest` in its `--input`, make sure that the newest
     entry is still the same, because the other parent can log one while you wait.
   - If an import stopped, a part of it can be saved. Send only the lines in
