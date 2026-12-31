@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Open a pull request if Babia's live tool list differs from the copy on main, or
-# bring the open one up to date. The two jobs in .github/workflows/tools.yml run it.
+# Open a pull request if Babia's live tool list differs from the copy on main, and
+# replace the open one if it has an older list. The two jobs in .github/workflows/tools.yml run it.
 #
 #   update-pr.sh prepare <folder> [url of the list]
 #   update-pr.sh publish <folder>
@@ -39,7 +39,7 @@ prepare() {
 }
 
 publish() {
-  local out=$1 main found pr="" branch="" old="" new version
+  local out=$1 main found pr branch old new version kept="" open=()
   # An old run that somebody starts again must not bring back an old main.
   # This asks GitHub, because the checkout sets origin/main to the commit of the run.
   main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
@@ -52,19 +52,21 @@ publish() {
     --json number,headRefName,isCrossRepository --jq '.[]
       | select((.isCrossRepository | not) and (.headRefName | startswith("tools-update-")))
       | "\(.number) \(.headRefName)"')
-  read -r pr branch <<<"$found"
-  if [[ $pr ]]; then
+  # The newest is first. More than one is open if an earlier run could not close one.
+  while read -r pr branch; do
+    [[ $pr ]] || continue
     old=$(git rev-parse --verify "refs/remotes/origin/$branch")
     # A newer list replaces the pull request, but never the work of a person.
     # An amended commit keeps its author, so the committer counts too.
     if [[ $(git log --format=%an%n%cn "origin/main..$old" | grep -cvxF "$bot") != 0 ]]; then
-      echo "::warning::Pull request $pr has commits of a person, so it stays as it is. Run 'bun run generate' there before the merge."
+      echo "::warning::Pull request $pr has commits of a person, so this run changes nothing. Run 'bun run generate' there before the merge."
       return 0
     fi
-  fi
+    open+=("$pr $branch $old")
+  done <<<"$found"
   if [[ $(<"$out/result") == same ]]; then
-    if [[ $pr ]]; then
-      echo "::warning::The live list and main are the same again. Close pull request $pr, if nobody needs it."
+    if ((${#open[@]})); then
+      echo "::warning::The live list and main are the same again. Close pull request ${open[0]%% *}, if nobody needs it."
     fi
     return 0
   fi
@@ -79,24 +81,33 @@ publish() {
   git config user.name "$bot"
   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
   git commit -qm "Update Babia's tools, and release $version" package.json src/generated/tools.json
-  if [[ $pr ]] && git diff --quiet "$old" HEAD; then
-    echo "Pull request $pr has this list."
-    gh pr edit "$pr" --body-file "$out/body.md"
-    return 0
-  fi
-
   gh auth setup-git
-  if [[ $pr ]]; then printf '\nThis replaces #%s.\n' "$pr" >>"$out/body.md"; fi
-  git push -q origin "$new"
-  if ! gh pr create --base main --head "$new" --title "Update Babia's tools ($version)" --body-file "$out/body.md"; then
-    git push -q origin --delete "$new"
-    return 1
+  if ((${#open[@]})); then
+    read -r pr branch old <<<"${open[0]}"
+    # Only the files that the bot writes: other news on main is no reason to replace it.
+    if git diff --quiet "$old" HEAD -- package.json src/generated/tools.json; then
+      echo "Pull request $pr has this list."
+      gh pr edit "$pr" --body-file "$out/body.md"
+      kept=$pr
+    else
+      printf '\nThis replaces #%s.\n' "$pr" >>"$out/body.md"
+    fi
   fi
-  # Without its branch, GitHub closes the old pull request. The lease keeps the
+  if [[ ! $kept ]]; then
+    git push -q origin "$new"
+    if ! gh pr create --base main --head "$new" --title "Update Babia's tools ($version)" --body-file "$out/body.md"; then
+      git push -q origin --delete "$new"
+      return 1
+    fi
+  fi
+  # Without its branch, GitHub closes an old pull request. The lease keeps the
   # branch, and so the pull request, if a person pushed to it since the checkout.
-  if [[ $pr ]] && ! git push -q --force-with-lease="$branch:$old" origin --delete "$branch"; then
-    echo "::warning::Pull request $pr is still open, because its branch changed."
-  fi
+  for found in ${open[@]+"${open[@]}"}; do
+    read -r pr branch old <<<"$found"
+    if [[ $pr != "$kept" ]] && ! git push -q --force-with-lease="$branch:$old" origin --delete "$branch"; then
+      echo "::warning::Pull request $pr is still open, because its branch changed."
+    fi
+  done
 }
 
 # On one line: "publish" switches the branch, and Bash reads a script as it goes.
