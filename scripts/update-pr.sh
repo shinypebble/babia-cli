@@ -85,7 +85,9 @@ publish() {
   if ((${#open[@]})); then
     read -r pr branch old <<<"${open[0]}"
     # Only the files that the bot writes: other news on main is no reason to replace it.
-    if git diff --quiet "$old" HEAD -- package.json src/generated/tools.json; then
+    # If main changed them since, the pull request is in conflict with main.
+    if git diff --quiet "$old" HEAD -- package.json src/generated/tools.json &&
+      git diff --quiet "$old...HEAD~1" -- package.json src/generated/tools.json; then
       echo "Pull request $pr has this list."
       gh pr edit "$pr" --body-file "$out/body.md"
       kept=$pr
