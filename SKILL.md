@@ -159,7 +159,8 @@ change, and wait for their yes before you confirm it:
 
 - entries that you read from a report;
 - an edit;
-- each `entry delete`;
+- each `entry delete` and `entry delete-many`. Say what the entries are, because ids
+  alone tell the parent nothing;
 - each `feedback send`, which sends the parent's words, name, and email to the
   people who make Babia.
 
