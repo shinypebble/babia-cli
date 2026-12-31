@@ -152,21 +152,25 @@ JSONL
 
 ## Move from another app
 
-The CLI reads the exports of BabyTime and Nara itself. Do not turn them into
+The CLI reads the exports of BabyTime, Nara, and Huckleberry itself. Do not turn them into
 JSONL yourself.
 
 1. Ask the parent for the export, as a file in your chat or in a folder that you
    can read. Nara gives one CSV file. BabyTime gives a zip or a txt file for each
-   month, and does not say its time zone. Ask the parent where they logged.
+   month. Huckleberry gives one CSV file for each child, and the file does not name
+   the child. BabyTime and Huckleberry do not say the time zone. Ask the parent where
+   they logged, and whose file it is.
 2. Read the plan. This saves nothing:
 
    ```sh
    babia entry import --from nara --baby Ada export.csv
    babia entry import --from babytime --tz Asia/Seoul --baby Ada activity_Ada_202609.zip activity_Ada_202610.zip
+   babia entry import --from huckleberry --tz America/Chicago --baby Ada ada.csv
    ```
 
 3. Show the parent the plan in your own words: how many entries of each type, the
-   dates, `notMoved`, `differs`, and each of the `warnings`. Wait for their yes.
+   dates, `notMoved`, `unread`, `differs`, and each of the `warnings`. Wait for their
+   yes.
 4. Run the command in `confirm`. The plan is made again, so what it saves can
    differ from what you showed if somebody logged something since then.
 5. Ask the parent to look at some days in the app. If they want it all gone, run the
@@ -181,8 +185,9 @@ JSONL yourself.
 - After a call with no answer, an entry can be the import's or a parent's own. The
   output names such an entry in `unsure`, and an undo leaves it. Show the parent those
   entries. If they want them gone, use `entry delete-many` with each `entryId`.
-- The reader never guesses. At a line that it does not know, it stops, names the file
-  and the line, and sends nothing.
+- The reader never guesses. At a line of BabyTime or Nara that it does not know, it
+  stops, names the file and the line, and sends nothing. A line of Huckleberry that it
+  does not know stays out, and `unread` names it.
 - A breastfeeding is a nursing feed only if the export says which side had the
   minutes. If it does not, the feed becomes a note with the words of the export.
 

@@ -252,10 +252,18 @@ function entriesFor(source: NeutralEntry, options: MapOptions): BatchEntry[] | s
         return [
           note(
             "sleep",
-            lines(`${source.night ? "Night sleep" : "Nap"} started, no end time recorded`, memo),
+            lines(
+              `${source.night === undefined ? "Sleep" : source.night ? "Night sleep" : "Nap"} started, no end time recorded`,
+              ...(source.details ?? []),
+              memo,
+            ),
           ),
         ];
-      return withExtra({ type: "nap", at, ended_at: source.endedAt }, "sleep", memo ?? "");
+      return withExtra(
+        { type: "nap", at, ended_at: source.endedAt },
+        "sleep",
+        lines(...(source.details ?? []), memo),
+      );
     case "breastfeeding": {
       const nursing = nursingOf(source);
       if (!nursing) return [note("feeding", lines(breastfeedingText(source), memo))];

@@ -4,18 +4,25 @@ import { program, quote } from "../args.ts";
 import { usage } from "../errors.ts";
 import type { SourceApp } from "./types.ts";
 
-export const APPS: Record<SourceApp, string> = { babytime: "BabyTime", nara: "Nara" };
+export const APPS: Record<SourceApp, string> = {
+  babytime: "BabyTime",
+  nara: "Nara",
+  huckleberry: "Huckleberry",
+};
 
 /** Only for these two forms of `entry import`. Files come after them, with no flag. */
 export const IMPORT_FLAGS = {
-  from: { type: "string", help: "The app that made the export. One of: babytime, nara." },
+  from: {
+    type: "string",
+    help: "The app that made the export. One of: babytime, nara, huckleberry.",
+  },
   baby: {
     type: "string",
     help: "The baby's name or nickname in Babia, or the id. Needed if the family has two or more.",
   },
   tz: {
     type: "string",
-    help: "Only babytime, and needed there: the time zone where the parent logged, for example Asia/Seoul.",
+    help: "Only babytime and huckleberry, and needed there: the time zone where the parent logged, for example Asia/Seoul.",
   },
   "formula-label": {
     type: "string",
@@ -121,12 +128,12 @@ export function readImportFlags(args: string[]): ImportOptions {
   if (from === undefined || !Object.hasOwn(APPS, from))
     throw usage(
       `There is no reader for "${from}".`,
-      "--from takes babytime or nara. For any other app, read the export yourself and send its entries with `babia entry import --stdin`.",
+      "--from takes babytime, nara, or huckleberry. For any other app, read the export yourself and send its entries with `babia entry import --stdin`.",
     );
   if (!files.length) throw usage("There is no export file.", "Name the file after the flags.");
-  if (from === "babytime" && !read.tz)
+  if (from !== "nara" && !read.tz)
     throw usage(
-      "--tz is missing. A BabyTime export does not say its time zone.",
+      `--tz is missing. A ${APPS[from as SourceApp]} export does not say its time zone.`,
       "Ask the parent where they logged, and add the zone, for example --tz Asia/Seoul.",
     );
   if (from === "nara" && read.tz)
@@ -135,6 +142,11 @@ export function readImportFlags(args: string[]): ImportOptions {
     throw usage(
       "A Nara export is one file.",
       "Take the newest one, which has the whole history. For two babies, run the command one time for each.",
+    );
+  if (from === "huckleberry" && files.length > 1)
+    throw usage(
+      "A Huckleberry export is one file for each child, and it does not name the child.",
+      "Run the command one time for each file, with the --baby that it belongs to.",
     );
   return read;
 }

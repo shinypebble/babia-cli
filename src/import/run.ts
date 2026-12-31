@@ -14,12 +14,13 @@ import { basename } from "node:path";
 import { listAll, noData, patiently } from "../calls.ts";
 import { callTool } from "../client.ts";
 import { TOOLS } from "../commands.ts";
-import { CliError, EXIT, usage } from "../errors.ts";
+import { CliError, EXIT, type Unread, unreadLines, usage } from "../errors.ts";
 import { problems } from "../validate.ts";
 import { mergeExports, parseBabytime } from "./babytime.ts";
 import { APPS, confirmingImport, importCommand, type ImportOptions } from "./flags.ts";
 import { type BatchEntry, type ImportItem, type Mapped, mapEntries } from "./map.ts";
 import { dropRepeats, parseNaraText, splitMixed } from "./nara.ts";
+import { parseHuckleberryText } from "./huckleberry.ts";
 import { ParseError } from "./parse-error.ts";
 import {
   type BabiaEntry,
@@ -32,7 +33,7 @@ import {
   planImport,
 } from "./plan.ts";
 import { assertTimeZone } from "./timezone.ts";
-import type { NeutralEntry, ParsedExport } from "./types.ts";
+import type { NeutralEntry, ParsedExport, UnreadRow } from "./types.ts";
 import { type SavedRecord, type SentItem, UndoList } from "./undo-list.ts";
 
 /** What the command prints, and its exit code. */
@@ -106,6 +107,9 @@ const nameInBabia = ({ type, noteKind }: BabiaEntry) =>
       ? "weight"
       : `${noteKind ?? "general"} note`;
 
+const REPORT =
+  "Report each `type` and `problem` in `unread` at https://github.com/shinypebble/babia-cli/issues, never the row or the file.";
+
 interface Records {
   nameInExport: string;
   entries: NeutralEntry[];
@@ -115,6 +119,8 @@ interface Records {
   repeats: number;
   /** Bottles of two milks that become two bottles. */
   split: number;
+  /** Rows that the reader does not know, so they do not move. */
+  unread: UnreadRow[];
 }
 
 function readFiles({ from, files, tz, dropRepeats: drop }: ImportOptions): Records {
@@ -136,9 +142,9 @@ function readFiles({ from, files, tz, dropRepeats: drop }: ImportOptions): Recor
     }
     const name = basename(path);
     try {
-      return from === "nara"
-        ? parseNaraText(name, Buffer.from(bytes).toString("utf8"))
-        : parseBabytime(name, bytes, tz!);
+      if (from === "babytime") return parseBabytime(name, bytes, tz!);
+      const text = Buffer.from(bytes).toString("utf8");
+      return from === "nara" ? parseNaraText(name, text) : parseHuckleberryText(name, text, tz!);
     } catch (error) {
       if (!(error instanceof ParseError)) throw error;
       const { file, line, problem } = error;
@@ -159,13 +165,22 @@ function readFiles({ from, files, tz, dropRepeats: drop }: ImportOptions): Recor
   const single = dropRepeats(merged);
   const records = drop ? single : merged;
   const entries = splitMixed(records);
-  if (!entries.length) throw usage("The files hold no entries.", "Ask the parent for the export.");
+  const unread = parsed.flatMap((each) => each.unread ?? []);
+  if (!entries.length)
+    throw usage(
+      unread.length
+        ? `The reader for ${APPS[from!]} knows none of the ${unread.length} rows. The first is line ${unread[0]!.line}, ${unread[0]!.type}: ${unread[0]!.problem}.`
+        : "The files hold no entries.",
+      unread.length ? REPORT : "Ask the parent for the export.",
+      unread.length ? { unread: grouped(unread) } : undefined,
+    );
   return {
     nameInExport: names[0]!,
     entries,
     sameTwice: parsed.reduce((sum, { entries: { length } }) => sum + length, 0) - merged.length,
     repeats: merged.length - single.length,
     split: entries.length - records.length,
+    unread,
   };
 }
 
@@ -213,7 +228,7 @@ function findBaby({ babies }: Household, given: string | undefined, nameInExport
   const names = babies.map(({ name }) => name).join(", ") || "none";
   if (given === undefined)
     throw usage(
-      `The family has ${babies.length} babies: ${names}. The export is for "${nameInExport}".`,
+      `The family has ${babies.length} babies: ${names}. ${nameInExport ? `The export is for "${nameInExport}".` : "The export does not name its baby, so ask the parent."}`,
       "Add --baby with the name in Babia. If the baby is not there, add the baby first with `babia baby add`.",
     );
   const found = babies.filter(({ id, name, aliases = [] }) =>
@@ -264,6 +279,18 @@ const named = <T>(all: T[]) => ({
   entries: all.slice(0, NAMED),
   ...(all.length > NAMED ? { more: true } : {}),
 });
+
+/** Every line, because a parent needs each one to add its row by hand. */
+function grouped(unread: UnreadRow[]): Unread {
+  const entries = new Map<string, Unread["entries"][number]>();
+  for (const { line, type, problem } of unread) {
+    const key = JSON.stringify([type, problem]);
+    const group = entries.get(key) ?? { type, problem, lines: [] };
+    group.lines.push(line);
+    entries.set(key, group);
+  }
+  return { count: unread.length, entries: [...entries.values()] };
+}
 
 type Skip = Extract<Plan["actions"][number], { action: "skip" }>;
 
@@ -316,6 +343,7 @@ function describePlan(records: Records, mapped: Mapped, plan: Plan) {
       ...(longBottles ? { "ends of bottles: Babia keeps when a bottle began": longBottles } : {}),
       ...(photos ? { "photos: Babia's entries hold no photos": photos } : {}),
     },
+    unread: grouped(records.unread),
     sameTwice: records.sameTwice,
     repeats: records.repeats,
     unclearTimes: named(
@@ -337,8 +365,16 @@ function describePlan(records: Records, mapped: Mapped, plan: Plan) {
 
 type Described = ReturnType<typeof describePlan>;
 
+const unreadText = (unread: Described["unread"]): string[] =>
+  unread.count
+    ? [
+        `Rows that the reader does not know, so not moved: ${unread.count}`,
+        ...unreadLines(unread).map((each) => `  ${each}`),
+      ]
+    : [];
+
 function planText(plan: Described, dropped: boolean): string[] {
-  const { differs, onlyInBabia, notMoved, repeats, split, blocked } = plan;
+  const { differs, onlyInBabia, notMoved, unread, repeats, split, blocked } = plan;
   return [
     `Records: ${plan.records}, ${plan.from} to ${plan.to}`,
     `To save: ${plan.toSave.count} in ${plural(plan.calls, "call", "calls")} (${list(plan.toSave.types)})`,
@@ -347,6 +383,7 @@ function planText(plan: Described, dropped: boolean): string[] {
     ...differs.entries.map((each) => `  ${each.at} ${each.type}: ${each.differs}`),
     `Only in Babia in that time: ${onlyInBabia.count}`,
     `Not moved: ${list(notMoved)}`,
+    ...unreadText(unread),
     ...(repeats
       ? [
           `The same bottle or diaper twice in a minute: ${repeats}, ${dropped ? "left out" : "kept"}`,
@@ -361,6 +398,9 @@ function planText(plan: Described, dropped: boolean): string[] {
 function warnings(plan: Described, dropped: boolean, household: Household): string[] {
   const usual = household.preferences?.feedLabel ?? "Formula";
   return [
+    plan.unread.count
+      ? `The reader does not know ${plural(plan.unread.count, "row", "rows")} of the export, and leaves them out. Tell the parent. ${REPORT} The parent can add those by hand, or run the same import again after a version that knows them.`
+      : "",
     plan.differs.count
       ? "Some entries are in Babia with other details. The import leaves those as they are."
       : "",
@@ -569,7 +609,7 @@ export async function importExport(
           "Nothing was saved. Show the parent the plan. To save it, run the command in `confirm`.",
       },
       text: [
-        `Nothing was saved. This would import ${APPS[app]}'s "${records.nameInExport}" into ${baby.name}'s log:`,
+        `Nothing was saved. This would import ${APPS[app]}'s ${records.nameInExport ? `"${records.nameInExport}"` : "export"} into ${baby.name}'s log:`,
         ...planText(described, options.dropRepeats),
         ...notes.map((each) => `Note: ${each}`),
         "",
@@ -667,6 +707,7 @@ export async function importExport(
             `${plural(before, "entry was", "entries were")} saved by an earlier import with another list. An undo with this list leaves them.`,
           ]
         : []),
+      ...unreadText(described.unread),
       ...(unsure.length ? [unsureText(unsure.length, path)] : []),
       ...(has
         ? [

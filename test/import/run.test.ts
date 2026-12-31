@@ -84,6 +84,37 @@ test("a BabyTime export goes in too, with the time zone that it does not name", 
   expect(home.entries.find(({ type }) => type === "nursing")?.nursing?.leftMinutes).toBe(20);
 });
 
+test("a Huckleberry export goes in, and the plan names the rows that do not", async () => {
+  const home = family();
+  const file = sample("huckleberry_made_up.csv");
+  const noZone = await home.run("node", "--from", "huckleberry", file);
+  expect([noZone.code, noZone.err.message]).toEqual([2, expect.stringContaining("--tz")]);
+  const args = ["--from", "huckleberry", "--tz", "America/Chicago"];
+  const two = await home.run("node", ...args, file, file);
+  expect([two.code, two.err.message]).toEqual([2, expect.stringContaining("one file for each")]);
+  const planned = await home.run("node", ...args, file);
+  expect(planned.code).toBe(4);
+  const { plan, warnings } = planned.out;
+  expect(plan.unread).toEqual({
+    count: 3,
+    entries: [
+      { type: "Solids", problem: "unknown type", lines: [2] },
+      expect.objectContaining({ type: "Growth", lines: [3] }),
+      expect.objectContaining({ type: "Feed", lines: [17] }),
+    ],
+  });
+  expect(warnings[0]).toContain("does not know 3 rows");
+  const done = await home.run("node", ...args, "--confirm", file);
+  expect([done.code, done.out.data.saved]).toEqual([0, plan.toSave.count]);
+  expect(home.entries).toHaveLength(plan.toSave.count);
+  expect(done.out.data.unread).toEqual(plan.unread);
+  const again = await home.run("node", ...args, "--confirm", file);
+  expect(again.out.data.saved).toBe(0);
+  const [list] = home.files();
+  const undone = await home.run("node", "--undo", list!, "--confirm");
+  expect([undone.code, home.entries]).toEqual([0, []]);
+});
+
 test("with another list nothing is there twice, and its undo has nothing to delete", async () => {
   const home = family();
   await home.run("node", ...NARA, "--confirm");
@@ -490,6 +521,24 @@ describe("nothing is sent", () => {
     return `${err.message} ${err.remediation}`;
   };
 
+  test("for a Huckleberry export with no row that the reader knows, and it names them", async () => {
+    const home = family();
+    const [header, ...rows] = readFileSync(sample("huckleberry_made_up.csv"), "utf8").split("\n");
+    // More than the 50 entries that the other lists of a plan stop at.
+    const solids = Array.from({ length: 60 }, () => rows[0]);
+    home.write("solids.csv", [header, rows[1], ...solids].join("\n"));
+    const args = ["--from", "huckleberry", "--tz", "America/Chicago", "solids.csv"];
+    expect(await refused(home, ...args)).toContain("line 2, Growth: cannot read");
+    const { err } = await home.run("node", ...args);
+    expect(err.unread).toMatchObject({
+      count: 61,
+      entries: [
+        { type: "Growth", lines: [2] },
+        { type: "Solids", lines: solids.map((_, i) => i + 3) },
+      ],
+    });
+  });
+
   test("for a line that the reader does not know", async () => {
     const home = family();
     home.write(
@@ -525,7 +574,7 @@ describe("nothing is sent", () => {
 
   test("for flags that do not go together", async () => {
     const home = family();
-    expect(await refused(home, "--from", "huckleberry", "a.csv")).toContain("--stdin");
+    expect(await refused(home, "--from", "otherapp", "a.csv")).toContain("--stdin");
     expect(await refused(home, "--from", "nara")).toContain("There is no export file.");
     expect(await refused(home, ...NARA, "--tz", "Asia/Seoul")).toContain("its own time zone");
     expect(await refused(home, ...NARA, FILE)).toContain("one file");
