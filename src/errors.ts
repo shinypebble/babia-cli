@@ -1,3 +1,5 @@
+import type { Unread } from "./import/types.ts";
+
 /** The exit codes. They are part of the CLI's contract: add, never change. */
 export const EXIT = {
   ok: 0,
@@ -26,12 +28,6 @@ export class CliError extends Error {
 
 export function usage(message: string, remediation: string, details?: Record<string, unknown>) {
   return new CliError(EXIT.usage, "usage", message, remediation, details);
-}
-
-/** Rows of an export that a reader does not know, together if they have the same problem. */
-export interface Unread {
-  count: number;
-  entries: { type: string; problem: string; lines: number[] }[];
 }
 
 /** "Solids: unknown type (lines 2, 5)" */

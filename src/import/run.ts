@@ -14,13 +14,10 @@ import { basename } from "node:path";
 import { listAll, noData, patiently } from "../calls.ts";
 import { callTool } from "../client.ts";
 import { TOOLS } from "../commands.ts";
-import { CliError, EXIT, type Unread, unreadLines, usage } from "../errors.ts";
+import { CliError, EXIT, unreadLines, usage } from "../errors.ts";
 import { problems } from "../validate.ts";
-import { mergeExports, parseBabytime } from "./babytime.ts";
 import { APPS, confirmingImport, importCommand, type ImportOptions } from "./flags.ts";
 import { type BatchEntry, type ImportItem, type Mapped, mapEntries } from "./map.ts";
-import { dropRepeats, parseNaraText, splitMixed } from "./nara.ts";
-import { parseHuckleberryText } from "./huckleberry.ts";
 import { ParseError } from "./parse-error.ts";
 import {
   type BabiaEntry,
@@ -32,8 +29,7 @@ import {
   type Plan,
   planImport,
 } from "./plan.ts";
-import { assertTimeZone } from "./timezone.ts";
-import type { NeutralEntry, ParsedExport, UnreadRow } from "./types.ts";
+import { ExportError, groupUnread, readExports, type Records } from "./shared.ts";
 import { type SavedRecord, type SentItem, UndoList } from "./undo-list.ts";
 
 /** What the command prints, and its exit code. */
@@ -110,80 +106,44 @@ const nameInBabia = ({ type, noteKind }: BabiaEntry) =>
 const REPORT =
   "Report each `type` and `problem` in `unread` at https://github.com/shinypebble/babia-cli/issues, never the row or the file.";
 
-interface Records {
-  nameInExport: string;
-  entries: NeutralEntry[];
-  /** Records left out because another one says the same: two files both have it. */
-  sameTwice: number;
-  /** Equal bottles or diapers in one minute. */
-  repeats: number;
-  /** Bottles of two milks that become two bottles. */
-  split: number;
-  /** Rows that the reader does not know, so they do not move. */
-  unread: UnreadRow[];
-}
-
-function readFiles({ from, files, tz, dropRepeats: drop }: ImportOptions): Records {
-  if (tz)
+function readFiles({ from, files, tz, dropRepeats }: ImportOptions): Records {
+  const app = from!;
+  const read = files.map((path) => {
     try {
-      assertTimeZone(tz);
-    } catch {
-      throw usage(`"${tz}" is not a time zone.`, "Use a name such as Asia/Seoul.");
-    }
-  const parsed = files.map((path): ParsedExport => {
-    let bytes: Uint8Array;
-    try {
-      bytes = readFileSync(path);
+      return { name: basename(path), bytes: readFileSync(path) };
     } catch (error) {
       throw usage(
         `The file ${path} cannot be read (${(error as NodeJS.ErrnoException).code}).`,
         "Name an export that is on this computer.",
       );
     }
-    const name = basename(path);
-    try {
-      if (from === "babytime") return parseBabytime(name, bytes, tz!);
-      const text = Buffer.from(bytes).toString("utf8");
-      return from === "nara"
-        ? parseNaraText(name, text)
-        : parseHuckleberryText(name, text, tz!, problemOf);
-    } catch (error) {
-      if (!(error instanceof ParseError)) throw error;
-      const { file, line, problem } = error;
-      throw usage(
-        `Nothing was sent. The reader for ${APPS[from!]} does not know ${file}, line ${line}: ${problem}.`,
-        "It never guesses. Report the problem at https://github.com/shinypebble/babia-cli/issues, without the file, its name, and the parent's words. Or read the export yourself and send its entries with `babia entry import --stdin`.",
-        { file, line },
-      );
-    }
   });
-  const names = [...new Set(parsed.map(({ babyName }) => babyName))];
-  if (names.length > 1)
+  try {
+    return readExports(app, read, { timeZone: tz, dropRepeats, problemOf });
+  } catch (error) {
+    if (error instanceof ParseError)
+      throw usage(
+        `Nothing was sent. The reader for ${APPS[app]} does not know ${error.file}, line ${error.line}: ${error.problem}.`,
+        "It never guesses. Report the problem at https://github.com/shinypebble/babia-cli/issues, without the file, its name, and the parent's words. Or read the export yourself and send its entries with `babia entry import --stdin`.",
+        { file: error.file, line: error.line },
+      );
+    if (!(error instanceof ExportError)) throw error;
+    const { babies, unread = [] } = error.details;
+    const [first] = unread;
+    // `readImportFlags` refuses it first, with more to say.
+    if (error.reason === "many-files")
+      throw usage(`A ${APPS[app]} export is one file.`, "Run the command one time for each file.");
+    if (error.reason === "time-zone")
+      throw usage(`"${tz}" is not a time zone.`, "Use a name such as Asia/Seoul.");
+    if (error.reason === "two-babies")
+      throw usage(`The files are for ${babies} babies.`, "Run the command one time for each baby.");
+    if (!first) throw usage("The files hold no entries.", "Ask the parent for the export.");
     throw usage(
-      `The files are for ${names.length} babies.`,
-      "Run the command one time for each baby.",
+      `The reader for ${APPS[app]} knows none of the ${unread.length} rows. The first is line ${first.line}, ${first.type}: ${first.problem}.`,
+      REPORT,
+      { unread: groupUnread(unread) },
     );
-  const merged = mergeExports(parsed);
-  const single = dropRepeats(merged);
-  const records = drop ? single : merged;
-  const entries = splitMixed(records);
-  const unread = parsed.flatMap((each) => each.unread ?? []);
-  if (!entries.length)
-    throw usage(
-      unread.length
-        ? `The reader for ${APPS[from!]} knows none of the ${unread.length} rows. The first is line ${unread[0]!.line}, ${unread[0]!.type}: ${unread[0]!.problem}.`
-        : "The files hold no entries.",
-      unread.length ? REPORT : "Ask the parent for the export.",
-      unread.length ? { unread: grouped(unread) } : undefined,
-    );
-  return {
-    nameInExport: names[0]!,
-    entries,
-    sameTwice: parsed.reduce((sum, { entries: { length } }) => sum + length, 0) - merged.length,
-    repeats: merged.length - single.length,
-    split: entries.length - records.length,
-    unread,
-  };
+  }
 }
 
 /** An entry as `log_entries` takes it. */
@@ -291,18 +251,6 @@ const named = <T>(all: T[]) => ({
   ...(all.length > NAMED ? { more: true } : {}),
 });
 
-/** Every line, because a parent needs each one to add its row by hand. */
-function grouped(unread: UnreadRow[]): Unread {
-  const entries = new Map<string, Unread["entries"][number]>();
-  for (const { line, type, problem } of unread) {
-    const key = JSON.stringify([type, problem]);
-    const group = entries.get(key) ?? { type, problem, lines: [] };
-    group.lines.push(line);
-    entries.set(key, group);
-  }
-  return { count: unread.length, entries: [...entries.values()] };
-}
-
 type Skip = Extract<Plan["actions"][number], { action: "skip" }>;
 
 const differing = (skips: Skip[]) =>
@@ -354,7 +302,7 @@ function describePlan(records: Records, mapped: Mapped, plan: Plan) {
       ...(longBottles ? { "ends of bottles: Babia keeps when a bottle began": longBottles } : {}),
       ...(photos ? { "photos: Babia's entries hold no photos": photos } : {}),
     },
-    unread: grouped(records.unread),
+    unread: groupUnread(records.unread),
     sameTwice: records.sameTwice,
     repeats: records.repeats,
     unclearTimes: named(

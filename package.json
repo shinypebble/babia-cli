@@ -1,6 +1,6 @@
 {
   "name": "@shinypebbletech/babia",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "The command line for Babia, the shared baby log. Made for scripts and AI agents.",
   "keywords": [
     "agent",
@@ -27,11 +27,18 @@
     "SKILL.md"
   ],
   "type": "module",
+  "exports": {
+    "./import": {
+      "types": "./dist/import/shared.d.ts",
+      "default": "./dist/import.js"
+    },
+    "./package.json": "./package.json"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "bun build src/main.ts --target=node --outfile=dist/babia.js",
+    "build": "bun build src/main.ts --target=node --outfile=dist/babia.js && bun build src/import/shared.ts --target=node --outfile=dist/import.js && tsc -p tsconfig.types.json",
     "generate": "bun run scripts/generate.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
