@@ -49,12 +49,18 @@ babia bottle log --amount 3 --unit oz --minutes-ago 20 --confirm
 babia entry list --hours 24
 babia entry list --start 2026-01-01 --all > entries.json
 babia entry import --stdin --confirm < report.jsonl
+babia entry import --from nara --baby Ada export.csv
 ```
 
 Each command is one tool of Babia's MCP server, and its flags come from the
 schema of that tool. `babia <command> --help` lists them.
 
-A write without `--confirm` sends nothing: it prints the change and exits with 4. If stdout is not a terminal, answers are JSON. Errors go to stderr.
+A write without `--confirm` saves nothing: it prints the change and exits with 4. If stdout is not a terminal, answers are JSON. Errors go to stderr.
+
+`babia entry import --from` moves a log from BabyTime or Nara. It shows a plan
+first, skips what Babia already has, and can undo the import. For any other app, write
+one JSON entry on each line and use `--stdin`. [SKILL.md](SKILL.md#move-from-another-app)
+has the steps.
 
 For an AI agent, [SKILL.md](SKILL.md) is the guide. `babia agent` prints the
 same text.
@@ -69,6 +75,11 @@ bun run ci
 `bun run generate` reads Babia's public tool list again and prints what changed.
 If Babia has a new tool, add its command to `src/commands.ts`. Tests use made-up
 data only.
+
+`src/import` reads the exports of other apps. A new app needs one reader that gives
+the entries in `src/import/types.ts`. The mapping, the plan, and the undo are the
+same for all. Never change what a reader gives for a record that it already reads:
+the key of an entry is made from it, and a second import finds the entry by its key.
 
 ### Release
 

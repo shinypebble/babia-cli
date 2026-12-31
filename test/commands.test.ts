@@ -3,6 +3,7 @@ import pkg from "../package.json";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pinTimes, readCommand, waited } from "../src/args.ts";
+import { isFileImport, readImportFlags } from "../src/import/flags.ts";
 import { COMMANDS, findCommand, flagsOf, GLOBAL_FLAGS, TOOLS } from "../src/commands.ts";
 import { knowsProxyVariable } from "../src/client.ts";
 import { reasons } from "../src/errors.ts";
@@ -71,6 +72,10 @@ test("the commands in the documents are real", () => {
   ];
   expect(commands.length).toBeGreaterThan(15);
   for (const [name = "", ...args] of commands) {
+    if (name === "entry import" && isFileImport(args)) {
+      readImportFlags(args);
+      continue;
+    }
     const command = findCommand(name);
     if (!command) throw new Error(`"${name}" is not a command`);
     const { globals, fields } = readCommand(command, args);

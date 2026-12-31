@@ -1,5 +1,6 @@
 import pkg from "../package.json";
 import { type Command, COMMANDS, type Flag, flagsOf, GLOBAL_FLAGS, takes } from "./commands.ts";
+import { IMPORT_FLAGS } from "./import/flags.ts";
 import { WITH_BUN } from "./run.ts";
 
 const EXAMPLES: Record<string, string[]> = {
@@ -14,6 +15,9 @@ const EXAMPLES: Record<string, string[]> = {
   "entry import": [
     "babia entry import --stdin --confirm < report.jsonl",
     `printf '%s\\n' '{"type":"diaper","kind":"wet","minutes_ago":30}' | babia entry import --stdin --confirm`,
+    "babia entry import --from nara --baby Ada export.csv",
+    "babia entry import --from babytime --tz Asia/Seoul --baby Ada activity_Ada_202609.zip --confirm",
+    "babia entry import --undo babia-import-nara-1a2b3c4d-5e6f7a8b.json --confirm",
   ],
   "entry list": [
     "babia entry list --hours 24",
@@ -148,11 +152,20 @@ export function commandHelp(command: Command): string {
       help,
     ]);
   const examples = EXAMPLES[name] ?? [];
+  const files = Object.entries(IMPORT_FLAGS).map(([flag, { help, type }]): [string, string] => [
+    `--${flag}${type === "string" ? " <string>" : ""}`,
+    help,
+  ]);
   return [
     `babia ${name}${tool.readOnly ? "" : " (a write: it needs --confirm)"}`,
     tool.description,
     ...(flags.length ? [`Input:\n${rows(flags)}`] : []),
     `Other flags:\n${rows(globals)}`,
+    ...(name === "entry import"
+      ? [
+          `From the export of another app, with the files after the flags:\n${rows(files)}\n\nWith no --confirm, it reads the files and Babia, prints the plan, and saves\nnothing. Of the other flags, it takes --confirm, --dry-run, --json, and\n--token-file.`,
+        ]
+      : []),
     ...(examples.length ? [`Examples:\n${examples.map((each) => `  ${each}`).join("\n")}`] : []),
   ].join("\n\n");
 }

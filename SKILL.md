@@ -150,14 +150,64 @@ JSONL
 - It saves 20 entries at a time. If a later batch fails, the error has
   `savedLines`, `failedLines`, and `notSentLines`.
 
+## Move from another app
+
+The CLI reads the exports of BabyTime and Nara itself. Do not turn them into
+JSONL yourself.
+
+1. Ask the parent for the export, as a file in your chat or in a folder that you
+   can read. Nara gives one CSV file. BabyTime gives a zip or a txt file for each
+   month, and does not say its time zone. Ask the parent where they logged.
+2. Read the plan. This saves nothing:
+
+   ```sh
+   babia entry import --from nara --baby Ada export.csv
+   babia entry import --from babytime --tz Asia/Seoul --baby Ada activity_Ada_202609.zip activity_Ada_202610.zip
+   ```
+
+3. Show the parent the plan in your own words: how many entries of each type, the
+   dates, `notMoved`, `differs`, and each of the `warnings`. Wait for their yes.
+4. Run the command in `confirm`. The plan is made again, so what it saves can
+   differ from what you showed if somebody logged something since then.
+5. Ask the parent to look at some days in the app. If they want it all gone, run the
+   command in `undo`. It shows what it deletes, and its `confirm` deletes it.
+6. When the parent is happy, delete the export and the file in `undoList`. Both hold
+   the family's private data. Without that file, nobody can undo the import.
+
+- An entry of the same kind that Babia already has at the same minute is skipped. If
+  its details differ, the import names it in `differs` and does not change it.
+- If the command stops, run the same command again in the same folder. It goes on
+  from there, and saves nothing twice. This holds for exit code 7 too.
+- After a call with no answer, an entry can be the import's or a parent's own. The
+  output names such an entry in `unsure`, and an undo leaves it. Show the parent those
+  entries. If they want them gone, use `entry delete-many` with each `entryId`.
+- The reader never guesses. At a line that it does not know, it stops, names the file
+  and the line, and sends nothing.
+- A breastfeeding is a nursing feed only if the export says which side had the
+  minutes. If it does not, the feed becomes a note with the words of the export.
+
+For any other app, read the export yourself and use `babia entry import --stdin`.
+Send `at` with the offset of the place where the parent logged, and make each
+`idempotency_key` from the record itself, for example from its time and its type:
+
+```sh
+babia entry import --stdin <<'JSONL'
+{"type":"diaper","kind":"wet","at":"2026-01-05T09:10:00-06:00","idempotency_key":"otherapp-2026-01-05T09:10-diaper"}
+JSONL
+```
+
+That way has no plan and no undo. Before you send the lines, read what Babia has in
+that time with `entry list --all`, and leave out each event that is there already. Keep the `id` of each
+saved entry in a private file, because `entry delete-many` needs them.
+
 ## Confirm
 
-A write without `--confirm` sends nothing. It prints the change with the exact
+A write without `--confirm` saves nothing. It prints the change with the exact
 command that saves it, and exits with 4. If the parent already told you exactly
 what to log, use `--confirm` at once. In every other case, show the parent the
 change, and wait for their yes before you confirm it:
 
-- entries that you read from a report;
+- entries that you read from a report or from the export of another app;
 - an edit;
 - each `entry delete` and `entry delete-many`. Say what the entries are, because ids
   alone tell the parent nothing;
@@ -179,7 +229,9 @@ every 30 seconds reaches it too.
 
 - Each command that asks Babia is one call, also `auth status` and a call that
   fails. `entry import` makes one for each 20 entries, and `entry list --all` at
-  least one for each 200. Help, `schema`, `agent`, and a write without `--confirm` make none.
+  least one for each 200. `entry import --from` reads Babia first with three calls or more, also without
+  `--confirm`, and `calls` in its plan counts only the calls that save. Help,
+  `schema`, `agent`, and every other write without `--confirm` make none.
 - Keep the answer of `baby list`. Read all babies with one `entry list`, whose
   `alerts` are those of `alert list`. Do not ask in a loop. For many entries, use
   `entry import`.
@@ -196,7 +248,7 @@ every 30 seconds reaches it too.
 - Exit code 6 with the `code` `daily_quota`: tell the parent, because the wait can
   be hours. `retryAfter` says how long. If you send a new entry later, add its
   time with `--at`. For a nursing feed, that is the start, so ask the parent.
-- `entry import --stdin` and `entry list --all` wait for the minute by themselves.
+- `entry import` and `entry list --all` wait for the minute by themselves.
 
 ## When it fails
 
