@@ -28,8 +28,25 @@ export function usage(message: string, remediation: string, details?: Record<str
   return new CliError(EXIT.usage, "usage", message, remediation, details);
 }
 
-/** In a terminal, the reason for each wrong line. JSON has them in `lines`. */
-export function reasons({ lines }: CliError["details"]): string {
+/** Rows of an export that a reader does not know, together if they have the same problem. */
+export interface Unread {
+  count: number;
+  entries: { type: string; problem: string; lines: number[] }[];
+}
+
+/** "Solids: unknown type (lines 2, 5)" */
+export const unreadLines = ({ entries }: Unread): string[] =>
+  entries.map(
+    ({ type, problem, lines }) =>
+      `${type}: ${problem} (${lines.length === 1 ? "line" : "lines"} ${lines.join(", ")})`,
+  );
+
+/** In a terminal, the reason for each wrong line. JSON has them in `lines` or `unread`. */
+export function reasons({ lines, unread }: CliError["details"]): string {
+  if (unread)
+    return unreadLines(unread as Unread)
+      .map((each) => `${each}\n`)
+      .join("");
   if (!Array.isArray(lines)) return "";
   return (lines as { line: number; problems: string[] }[])
     .map(({ line, problems }) => `Line ${line}: ${problems.join(" ")}\n`)

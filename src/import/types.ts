@@ -79,7 +79,13 @@ export type NeutralEntry =
       /** What else the export says about it, a line each. */
       details?: string[];
     })
-  | (Base & { kind: "sleep"; night: boolean })
+  | (Base & {
+      kind: "sleep";
+      /** Absent when the export does not tell a nap from a night. */
+      night?: boolean;
+      /** What else the export says about it, a line each. */
+      details?: string[];
+    })
   | (Base & { kind: "bath"; durationMin?: number })
   | (Base & {
       kind: "note";
@@ -112,11 +118,25 @@ export type NeutralEntry =
   | (Base & { kind: "baby-food"; food: string; amountText?: string });
 
 /** The app an export came from. Part of each idempotency key. */
-export type SourceApp = "babytime" | "nara";
+export type SourceApp = "babytime" | "nara" | "huckleberry";
+
+/**
+ * A row that a reader does not know. It is left out, and the parent hears of it.
+ * People copy this into public reports, so it never has the name of the file or
+ * the parent's words.
+ */
+export interface UnreadRow {
+  line: number;
+  /** The app's own name for the kind of record, or "other" if it can be the parent's word. */
+  type: string;
+  problem: string;
+}
 
 export interface ParsedExport {
   app: SourceApp;
-  /** Baby name from the file or its name; the importer still asks which Babia baby. */
+  /** Baby name from the file or its name, "" if neither has it. The importer still asks which Babia baby. */
   babyName: string;
   entries: NeutralEntry[];
+  /** Only from a reader that goes on after a row it does not know. The others stop. */
+  unread?: UnreadRow[];
 }
