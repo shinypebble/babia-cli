@@ -25,34 +25,34 @@ short, so write `bun x --bun @shinypebbletech/babia` in its place.
 ## The key
 
 The CLI reads the parent's API key from `BABIA_TOKEN`, then from the file in
-`--token-file`. The parent makes the key at
-<https://babia.app/settings#account>, under API keys. Give the parent this link.
+`--token-file`. If you already hold a key for `api.babia.app`, start at step 3.
 
-If you have a browser and secure storage, offer to make the key for the parent.
-After their yes:
+1. Ask the parent to open <https://babia.app/settings#account> in their own
+   browser, make a key under API keys, and copy it. Suggest a name that says
+   where the key is, such as "Muse". Babia shows the key only once.
+2. Give the parent your secure form for secrets, in the same message. The host is
+   `api.babia.app`, not `babia.app`. The key goes in the header
+   `Authorization: Bearer <key>`. The parent pastes the key into that form, and
+   never into the chat.
+3. Set `BABIA_TOKEN` to the key from your storage, and run `babia auth status`. A
+   stand-in that your storage swaps for the key works too. If the key is in a
+   file, unset `BABIA_TOKEN`, because the CLI reads that first, and run
+   `babia auth status --token-file <path>`. Then add `--token-file <path>` to each
+   command that reads or changes the log.
+4. Run `babia baby list` before you read or log anything else. If you also have a
+   Babia connector, compare the two lists first, because the key can belong to
+   another account. If they differ, stop and tell the parent, and do not show what
+   the key's account holds. If they agree, or if you have no connector, show the
+   parent the babies and ask if they are correct.
 
-1. Open the link. If Babia asks for a sign-in, let the parent sign in. Babia then
-   comes back to the same page.
-2. The browser can be signed in as somebody else. Ask the parent which email
-   address they use for Babia, and compare it with the one on this page. If they
-   differ, stop, and do not repeat the address on the page.
-3. Under API keys, type a name that says where the key is, such as "Muse". Let
-   the parent pick when it expires. Then tap "Make a key".
-4. Babia shows the key only once. Copy it straight into your secure storage,
-   and tap "Done".
-5. Set `BABIA_TOKEN` to the new key from your storage, and run
-   `babia auth status`. If the key is in a file, unset `BABIA_TOKEN`, because the
-   CLI reads that first, and run `babia auth status --token-file <path>`. Then
-   add `--token-file <path>` to each command that reads or changes the log.
+Do not open that page in a browser of your own, and do not sign in to Babia for
+the parent. A key that you make there often cannot reach your secure storage, and
+Babia does not show it again. If you have no secure form, ask the parent to set
+`BABIA_TOKEN` or to save the key in a file on the computer where you run.
 
-- Keep the key in your secure storage for secrets, if you have one. The host is
-  `api.babia.app`.
 - Never print the key, repeat it in the chat, or put it in a command line, a
   note, or a log.
 - `babia auth status` tells you if the key works.
-- The key can belong to another account than a Babia connector that you also
-  have. Before you read or log anything, make sure that `babia baby list` gives the
-  same babies as the connector. If it does not, stop and tell the parent.
 - To take away your access, the parent revokes the key in Settings. Removing a
   connector does not revoke a key.
 

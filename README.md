@@ -17,9 +17,10 @@ It runs with [Bun](https://bun.sh), and it has no dependencies to install.
 
 ## Set up
 
-1. Make an API key at <https://babia.app/settings#account>, under API keys. An
-   agent with a browser can do this for a parent who asks for it: [SKILL.md](SKILL.md)
-   has the steps.
+1. Make an API key at <https://babia.app/settings#account>, under API keys, in
+   your own browser. If an AI agent will use the key, paste it into the agent's
+   secure form for secrets, never into the chat. [SKILL.md](SKILL.md) has the
+   steps for the agent.
 2. Give the key to the CLI in one of these ways. It reads them in this order:
    - the `BABIA_TOKEN` variable;
    - a file, with `--token-file <path>`;
