@@ -6,7 +6,7 @@ import { pinTimes, readCommand, waited } from "../src/args.ts";
 import { COMMANDS, findCommand, flagsOf, GLOBAL_FLAGS, TOOLS } from "../src/commands.ts";
 import { knowsProxyVariable } from "../src/client.ts";
 import { reasons } from "../src/errors.ts";
-import { commandHelp, mainHelp } from "../src/help.ts";
+import { commandHelp, EXTRA_COMMANDS, mainHelp } from "../src/help.ts";
 import { problems } from "../src/validate.ts";
 
 test("every tool has one command", () => {
@@ -49,11 +49,11 @@ test("every command has help", () => {
   }
 });
 
-/** The `babia` commands that a document shows, without their stdin. */
+/** The `babia` commands that a document shows, without their stdin or output file. */
 function shown(text: string): string[][] {
   const real = text.replaceAll("<id>", "00000000-0000-4000-8000-000000000000");
   return [...real.matchAll(/^babia (\w+) (\w+)(.*)$/gm)].map(([, noun, verb, rest = ""]) => {
-    const command = rest.replace(/\s<.*$/, "");
+    const command = rest.replace(/\s[<>].*$/, "");
     const words = command.match(/'[^']*'|"[^"]*"|\S+/g) ?? [];
     return [`${noun} ${verb}`, ...words.map((word) => word.replace(/^(['"])(.*)\1$/, "$2"))];
   });
@@ -137,8 +137,26 @@ test("only a Node that knows the proxy variable is told to set it", () => {
 test("the documents name the package as npm does", async () => {
   for (const file of ["README.md", "SKILL.md"]) {
     const text = await Bun.file(join(import.meta.dir, "..", file)).text();
-    const named = [...text.matchAll(/(?:bun x --bun|npx --yes|install -g) ([\w@/-]+)/g)];
+    const named = [...text.matchAll(/(?:bun x|npx|install -g)(?: --[\w-]+)* (@[\w@/-]+)/g)];
     expect(named.length).toBeGreaterThan(1);
-    for (const [, name] of named) expect(name).toBe(pkg.name);
+    for (const [, name] of named) expect(name?.replace(/@latest$|@$/, "")).toBe(pkg.name);
+    // Without these flags, the lines of Bun and npm break the JSON on stderr.
+    for (const [run] of text.matchAll(/(?:bun x|npx) -.*?@shinypebbletech/g))
+      expect(run).toMatch(/^(bun x --silent --bun|npx --yes --no-update-notifier) @/);
   }
+});
+
+test("the package has no dependencies, and nothing runs when it is installed", () => {
+  expect(Object.keys(pkg)).not.toContain("dependencies");
+  expect(Object.keys(pkg)).not.toContain("optionalDependencies");
+  for (const hook of ["preinstall", "install", "postinstall", "prepare"])
+    expect(Object.keys(pkg.scripts)).not.toContain(hook);
+});
+
+test("the guide says each limit and flag that an agent plans with", async () => {
+  const guide = await Bun.file(join(import.meta.dir, "../SKILL.md")).text();
+  for (const words of ["500 calls a day", "60 calls", "--all", "--data-only", "--version"])
+    expect(guide).toContain(words);
+  for (const name of Object.keys(EXTRA_COMMANDS)) expect(mainHelp()).toContain(name);
+  expect(mainHelp()).toContain("babia --version");
 });

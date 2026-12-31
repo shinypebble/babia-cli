@@ -198,7 +198,7 @@ export async function callTool(
       // A vault can swap the real key in at its proxy, so a call around it has no key.
       proxyHint
         ? `${proxyHint} If that does not help, the parent needs to make a new key.`
-        : "Ask the parent to make a new key at https://babia.app/settings#account, under API keys.",
+        : "Ask the parent to make a new key at https://babia.app/settings#api-keys, under API keys.",
     );
   if (answer.status === 429) {
     const seconds =
