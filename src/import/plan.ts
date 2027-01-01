@@ -333,6 +333,8 @@ export function planImport(
   // A bottle of two milks can be in Babia as one: then both of its parts are
   // there, and a new bottle for one of them would count that milk twice.
   const wholes = new Map<ImportItem, string>();
+  // By minute, as `at`: a look at every bottle for each pair makes a long log slow.
+  const bottlesAt = Map.groupBy(items.filter(isBottle), ({ entry }) => minute(entry.at));
   for (const [one, other] of splitBottles(items)) {
     if ([one, other].some((item) => imported.has(item.key) || matched.has(item))) continue;
     const near = (at.get(minute(one.entry.at)) ?? []).filter(
@@ -340,13 +342,9 @@ export function planImport(
     );
     const [whole] = near;
     // A bottle of its own with that amount comes first.
-    const bottles = items.filter(
-      (item): item is BottleItem =>
-        isBottle(item) &&
-        minute(item.entry.at) === minute(one.entry.at) &&
-        !imported.has(item.key) &&
-        !matched.has(item),
-    );
+    const bottles = bottlesAt
+      .get(minute(one.entry.at))!
+      .filter((item) => !imported.has(item.key) && !matched.has(item));
     if (!whole || near.length > 1 || bottles.some(({ entry }) => sameAmount(entry, whole)))
       continue;
     taken.add(whole.id);

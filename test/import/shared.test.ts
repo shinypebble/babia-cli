@@ -79,6 +79,20 @@ test("no more text than the program takes, and a zip counts what is in it", () =
   expect(read([plain, packed()])).toBeUndefined();
 });
 
+test("no more records of one minute than the program takes", () => {
+  const read = (rows: number[], maxInMinute?: number) => {
+    const text = [
+      "Type,Start,End,Duration,Start Condition,Start Location,End Condition,Notes",
+      ...rows.map((minute, i) => `Diaper,2026-09-05 10:${minute},,,,,Pee,note ${i}`),
+    ].join("\n");
+    const files = [{ name, bytes: new TextEncoder().encode(text) }];
+    return reasonOf(() => readExports("huckleberry", files, { timeZone, problemOf, maxInMinute }));
+  };
+  expect(read([30, 30, 31, 31], 2)).toBeUndefined();
+  expect(read([30, 31, 30, 30], 2)).toBe("too-large");
+  expect(read([30, 30, 30])).toBeUndefined();
+});
+
 test("a file that is no import says why, and not in words for a person", async () => {
   const files = [{ name, bytes }];
   expect(reasonOf(() => readExports("huckleberry", files, { problemOf }))).toBe("time-zone");

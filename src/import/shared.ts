@@ -45,6 +45,12 @@ export interface ReadOptions {
    * photos, and one with more is refused before it is unpacked.
    */
   maxText?: number;
+  /**
+   * The most records of one minute, for the same kind of program. The readers and
+   * the plan compare all records of a minute with each other, so a made-up file
+   * with thousands of them would keep the program busy for minutes.
+   */
+  maxInMinute?: number;
 }
 
 export interface Records {
@@ -67,6 +73,7 @@ export class ExportError extends Error {
     /**
      * "many-files": only BabyTime gives more than one file for a baby. Two files
      * of another app can be two children, and nothing in them says so.
+     * "too-large": more than `maxText` or `maxInMinute`.
      */
     readonly reason: "many-files" | "time-zone" | "too-large" | "two-babies" | "no-entries",
     readonly details: { babies?: number; unread?: UnreadRow[] } = {},
@@ -104,7 +111,7 @@ function textsOf(app: SourceApp, files: ExportFile[], maxText?: number) {
 export function readExports(
   app: SourceApp,
   files: ExportFile[],
-  { timeZone = "", dropRepeats: drop = false, problemOf, maxText }: ReadOptions,
+  { timeZone = "", dropRepeats: drop = false, problemOf, maxText, maxInMinute }: ReadOptions,
 ): Records {
   if (app !== "babytime" && files.length > 1) throw new ExportError("many-files");
   if (app !== "nara")
@@ -122,6 +129,15 @@ export function readExports(
   const names = [...new Set(parsed.map(({ babyName }) => babyName))];
   if (names.length > 1) throw new ExportError("two-babies", { babies: names.length });
   const merged = mergeExports(parsed);
+  if (maxInMinute !== undefined) {
+    const counts = new Map<number, number>();
+    for (const { at } of merged) {
+      const minute = Math.floor(Date.parse(at) / 60_000);
+      const count = (counts.get(minute) ?? 0) + 1;
+      if (count > maxInMinute) throw new ExportError("too-large");
+      counts.set(minute, count);
+    }
+  }
   const single = dropRepeats(merged);
   const records = drop ? single : merged;
   const entries = splitMixed(records);
