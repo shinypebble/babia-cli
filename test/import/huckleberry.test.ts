@@ -19,6 +19,18 @@ const map = (entries = mergeExports([parse(text)])) =>
   mapEntries(entries, { app: "huckleberry", babyId: "b" });
 const at = (time: string, day = "01") => `2026-10-${day}T${time}:00-05:00`;
 
+test("cow, goat and soy milk keep their names", () => {
+  const labels = ["Cow Milk", "Goat Milk", "Soy Milk"].map((milk) => {
+    const text = [
+      "Type,Start,End,Duration,Start Condition,Start Location,End Condition,Notes",
+      `Feed,2026-10-01 09:00,,,${milk},Bottle,4oz,`,
+    ].join("\n");
+    const { entries } = parseHuckleberryText("a.csv", text, "America/Chicago", () => undefined);
+    return entries.map((entry) => entry.kind === "bottle" && entry.label);
+  });
+  expect(labels).toEqual([["Cow milk"], ["Goat milk"], ["Soy milk"]]);
+});
+
 test("every row becomes the entries the parent was told about", () => {
   const { items, unsupported } = map();
   const note = (time: string, note_kind: string, words: string, day?: string) =>
