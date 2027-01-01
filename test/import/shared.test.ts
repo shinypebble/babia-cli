@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { parseHuckleberryText } from "../../src/import/huckleberry.ts";
 import { mapEntries } from "../../src/import/map.ts";
 import type * as Shared from "../../src/import/shared.ts";
+import { storedZip } from "./zip.ts";
 
 /** What the npm package has under `/import`, through the package's own name. */
 const { ExportError, groupUnread, ParseError, planImport, readExports, ...shared } = (await import(
@@ -36,7 +37,7 @@ test("the package makes the same keys as the command line", () => {
     ),
   );
   expect(nameInExport).toBe("");
-  expect(groupUnread(unread).count).toBe(3);
+  expect(groupUnread(unread).count).toBe(2);
   const { actions } = planImport(items, [], new Map(), entries[0]!.at, entries.at(-1)!.at);
   expect(actions.every(({ action }) => action === "create")).toBe(true);
 });
@@ -51,6 +52,31 @@ test("only BabyTime takes more than one file, because two files can be two child
   expect(reasonOf(() => readExports("nara", two, options))).toBe("many-files");
   // It gets as far as the files, which are no BabyTime exports.
   expect(reasonOf(() => readExports("babytime", two, options))).toBeInstanceOf(ParseError);
+});
+
+test("no more text than the program takes, and a zip counts what is in it", () => {
+  const file = "activity_Mina_202609.txt";
+  const text = "2026-09-05 10:30 AM\nType: Bath\n====================\n";
+  const read = (files: { name: string; bytes: Uint8Array }[], maxText?: number) =>
+    reasonOf(() => readExports("babytime", files, { timeZone, problemOf, maxText }));
+  const plain = { name: file, bytes: new TextEncoder().encode(text) };
+  const packed = (size = text.length) => {
+    // Two counts of the files in a zip can differ. Only the reader's own may matter.
+    const zip = storedZip([
+      ["photo.jpg", "x".repeat(size)],
+      [file, text],
+    ]);
+    zip.fill(0, zip.length - 22 + 8, zip.length - 22 + 10);
+    return { name: "a.zip", bytes: zip };
+  };
+  expect(read([plain], text.length)).toBeUndefined();
+  expect(read([plain], text.length - 1)).toBe("too-large");
+  expect(read([packed(9_000)], text.length)).toBeUndefined();
+  expect(read([packed()], text.length - 1)).toBe("too-large");
+  // All files together, and no limit if the program names none.
+  expect(read([plain, packed()], 2 * text.length)).toBeUndefined();
+  expect(read([plain, packed()], 2 * text.length - 1)).toBe("too-large");
+  expect(read([plain, packed()])).toBeUndefined();
 });
 
 test("a file that is no import says why, and not in words for a person", async () => {

@@ -36,6 +36,20 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
   return fmt;
 }
 
+/** A moment as the zone's clock showed it: "2026-09-05T02:15:00+09:00". */
+export function momentAt(utcMs: number, timeZone: string): string {
+  const offset = offsetMinutesAt(timeZone, utcMs);
+  const local = new Date(utcMs + offset * 60_000);
+  const wall = {
+    year: local.getUTCFullYear(),
+    month: local.getUTCMonth() + 1,
+    day: local.getUTCDate(),
+    hour: local.getUTCHours(),
+    minute: local.getUTCMinutes(),
+  };
+  return isoAt(wall, offset);
+}
+
 /** Offset of `timeZone` at instant `utcMs`, in minutes east of UTC. */
 function offsetMinutesAt(timeZone: string, utcMs: number): number {
   const parts = Object.fromEntries(

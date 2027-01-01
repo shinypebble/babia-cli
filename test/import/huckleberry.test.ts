@@ -26,7 +26,17 @@ test("every row becomes the entries the parent was told about", () => {
   const bottle = { type: "bottle", new_name: true } as const;
   const milk = { ...bottle, amount: 95, unit: "ml", label: "Breast milk" } as const;
   const d = "02";
+  const early = (time: string) => `2026-09-30T${time}:00-05:00`;
   expect(items.map(({ entry }) => entry)).toEqual([
+    { ...bottle, at: early("09:00"), amount: 4, unit: "oz", label: "Cow milk" },
+    { type: "note", at: early("10:00"), note_kind: "general", text: "Dry diaper" },
+    { type: "note", at: early("11:00"), note_kind: "feeding", text: "Baby food" },
+    {
+      type: "note",
+      at: early("12:00"),
+      note_kind: "feeding",
+      text: "Baby food, Peas, sweet potato, loved\nTwo spoons",
+    },
     { type: "nursing", at: at("07:00"), left_minutes: 7, right_minutes: 12, text: "Sleepy" },
     { type: "nursing", at: at("08:00"), right_minutes: 12 },
     note("09:00", "feeding", "Breastfed"),
@@ -68,6 +78,8 @@ test("every row becomes the entries the parent was told about", () => {
     note("09:00", "health", "Height: 62cm", d),
     { type: "weight", at: at("09:00", "03"), kilograms: 6.01 },
     note("09:00", "health", "Height: 62.5cm, Head size: 41cm", "03"),
+    { type: "weight", at: at("09:30", "03"), pounds: 13.25 },
+    note("09:30", "health", "Height: 2.05 ft", "03"),
   ]);
   expect(unsupported).toMatchObject([
     { source: { kind: "pumping", total: { amount: 105, unit: "ml" }, durationMin: 15 } },
@@ -77,8 +89,7 @@ test("every row becomes the entries the parent was told about", () => {
 
 test("a row that the reader does not know is named and left out", () => {
   expect(parse(text).unread).toEqual([
-    { line: 2, type: "Solids", problem: "unknown type" },
-    { line: 3, type: "Growth", problem: "cannot read a weight in lbs.oz" },
+    { line: 2, type: "Temp", problem: "unknown type" },
     { line: 17, type: "Feed", problem: "unknown milk" },
   ]);
 });
@@ -119,7 +130,7 @@ describe("one row that is not as expected is left out, and the others stay", () 
       row("Sleep", "2026-10-01 09:00", "2026-10-01 09:00", "00:00", "", "", "", ""),
       "no time between the start and the end",
     ],
-    ...["Dry", "Both:large", "Pee, poo:large", "Both, pee:small pee:large"].map((said) => [
+    ...["Both:large", "Pee, poo:large", "Both, pee:small pee:large"].map((said) => [
       row("Diaper", "2026-10-01 12:10", "", "", "", "", said, ""),
       'cannot read "End Condition"',
     ]),
@@ -169,7 +180,14 @@ describe("one row that is not as expected is left out, and the others stay", () 
       'cannot read the unit in "Start Condition"',
     ],
     [row("Meds", "2026-10-01 07:00", "", "", "2ml", "", "", ""), "no medicine name"],
-    [row("Growth", "2026-10-01 07:00", "", "", "601kg", "", "", ""), "no weight that Babia takes"],
+    ...["601kg", "67lbs.oz"].map((weight) => [
+      row("Growth", "2026-10-01 07:00", "", "", weight, "", "", ""),
+      "no weight that Babia takes",
+    ]),
+    [
+      row("Diaper", "2026-10-01 12:10", "", "brown", "", "", "Dry", ""),
+      "the color or the texture of a poop, but no poop",
+    ],
     [row("Sleep", "2026-10-01 07:00", "", "01:30", "", "", "", ""), "a duration and no end"],
     [row("constructor", "2026-10-01 07:00", "", "", "", "", "", ""), "unknown type"],
     [`"Diaper","2026-10-01 12:10"`, "2 cells in a table of 8 columns"],
@@ -228,6 +246,18 @@ test("a problem never repeats the parent's words", () => {
   expect(JSON.stringify(unread).toLowerCase()).not.toContain("secret");
 });
 
+test("an end just past the limit ahead leaves out its row only", () => {
+  const ahead = (hours: number) =>
+    new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+  const late = row("Sleep", ahead(47), ahead(49), "02:00", "", "", "", "");
+  const { entries, unread } = read(
+    [late, row("Diaper", ahead(-1), "", "", "", "", "Pee", "")],
+    "UTC",
+  );
+  expect(unread).toMatchObject([{ line: 2, problem: 'the time in "End" is in the future' }]);
+  expect(entries).toHaveLength(1);
+});
+
 test("a feed under a minute on each side keeps its total", () => {
   const feed = (right: string, left: string) =>
     row("Feed", "2026-10-01 08:00", "2026-10-01 08:01", "00:01", right, "Breast", left, "");
@@ -280,6 +310,20 @@ test("a sleep that nobody ended is no nap, because the export does not say", () 
 describe("when the clocks change", () => {
   const sleep = (start: string, end: string, length: string) =>
     row("Sleep", start, end, length, "", "", "", "");
+  test("the end is written as if the clocks did not change", () => {
+    // As in real exports: the length on paper is right, and the end is not.
+    const { entries, unread } = read([
+      sleep("2025-11-01 19:30", "2025-11-02 07:44", "12:13"),
+      sleep("2025-03-08 21:32", "2025-03-09 07:12", "09:40"),
+      sleep("2024-03-09 20:19", "2024-03-10 02:36", "06:16"),
+    ]);
+    expect(unread).toEqual([]);
+    expect(entries).toMatchObject([
+      { at: "2024-03-09T20:19:00-06:00", endedAt: "2024-03-10T03:36:00-05:00" },
+      { at: "2025-03-08T21:32:00-06:00", endedAt: "2025-03-09T08:12:00-05:00" },
+      { at: "2025-11-01T19:30:00-05:00", endedAt: "2025-11-02T06:44:00-06:00" },
+    ]);
+  });
   test("the length says which of two moments it was", () => {
     const { entries } = read([sleep("2026-11-01 00:30", "2026-11-01 01:30", "02:00")]);
     expect(entries).toMatchObject([
@@ -334,6 +378,10 @@ test("the keys stay as they are, because a second import finds the entries by th
   // Never change these: a new key saves a family's log a second time.
   expect(map().items.map(({ key }) => key)).toMatchInlineSnapshot(`
     [
+      "huckleberry:1f105e853f871b4256866af179665ef8:main",
+      "huckleberry:e05d6530a5277699d5d2f73b341dfb82:main",
+      "huckleberry:9c1f56c858f1b842104bcf396917b970:main",
+      "huckleberry:ed2f65884b56f959a12943484dc57a7e:main",
       "huckleberry:59eb950dd5c33bbab41d21468084bab3:nursing",
       "huckleberry:23d023c2250e00002e0f7c3dd7b0ccb5:nursing",
       "huckleberry:62b94e1fc0f333581b6e4936852bb67a:main",
@@ -357,6 +405,8 @@ test("the keys stay as they are, because a second import finds the entries by th
       "huckleberry:1d3fe6935bf5a6176acb06834b385b8c:main",
       "huckleberry:98e836d9c5f4b929f0499ae781e334a7:main",
       "huckleberry:98e836d9c5f4b929f0499ae781e334a7:extra",
+      "huckleberry:e62df6d8e0a1ead2cf066e6d64ea4409:main",
+      "huckleberry:e62df6d8e0a1ead2cf066e6d64ea4409:extra",
     ]
   `);
 });

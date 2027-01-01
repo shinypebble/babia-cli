@@ -4,10 +4,11 @@
  * no network, and no text for a person. Both programs make the same keys, so a
  * second import finds what the first one saved, whichever program did it.
  */
-import { mergeExports, parseBabytime } from "./babytime.ts";
+import { isZip, MAX_TEXT, mergeExports, parseExportText, unzipExportText } from "./babytime.ts";
 import { parseHuckleberryText } from "./huckleberry.ts";
 import type { BatchEntry } from "./map.ts";
 import { dropRepeats, parseNaraText, splitMixed } from "./nara.ts";
+import { TooLargeError } from "./parse-error.ts";
 import { assertTimeZone } from "./timezone.ts";
 import type { NeutralEntry, ParsedExport, SourceApp, Unread, UnreadRow } from "./types.ts";
 
@@ -38,6 +39,12 @@ export interface ReadOptions {
    * of Huckleberry uses it: a row with a problem goes to `unread`.
    */
   problemOf: (entry: BatchEntry) => string | undefined;
+  /**
+   * The most bytes of text that all files have together, for a program that
+   * reads files of strangers. A .zip counts with its text and not with its
+   * photos, and one with more is refused before it is unpacked.
+   */
+  maxText?: number;
 }
 
 export interface Records {
@@ -61,7 +68,7 @@ export class ExportError extends Error {
      * "many-files": only BabyTime gives more than one file for a baby. Two files
      * of another app can be two children, and nothing in them says so.
      */
-    readonly reason: "many-files" | "time-zone" | "two-babies" | "no-entries",
+    readonly reason: "many-files" | "time-zone" | "too-large" | "two-babies" | "no-entries",
     readonly details: { babies?: number; unread?: UnreadRow[] } = {},
   ) {
     super(reason);
@@ -69,11 +76,35 @@ export class ExportError extends Error {
   }
 }
 
+/**
+ * The text of each file. A plain file is measured before it is decoded and a
+ * .zip before it is unpacked, and all of them open before the first one is read.
+ */
+function textsOf(app: SourceApp, files: ExportFile[], maxText?: number) {
+  let left = maxText ?? Number.POSITIVE_INFINITY;
+  return files.map(({ name, bytes }) => {
+    if (app === "babytime" && isZip(name))
+      try {
+        const opened = unzipExportText(name, bytes, Math.min(left, MAX_TEXT));
+        left -= opened.size;
+        return opened;
+      } catch (error) {
+        // The command line names no limit, and tells the parent about the reader's own.
+        if (error instanceof TooLargeError && maxText !== undefined)
+          throw new ExportError("too-large");
+        throw error;
+      }
+    if (bytes.length > left) throw new ExportError("too-large");
+    left -= bytes.length;
+    return { name, text: Buffer.from(bytes).toString("utf8") };
+  });
+}
+
 /** Every record of the files, oldest first, and each one once. */
 export function readExports(
   app: SourceApp,
   files: ExportFile[],
-  { timeZone = "", dropRepeats: drop = false, problemOf }: ReadOptions,
+  { timeZone = "", dropRepeats: drop = false, problemOf, maxText }: ReadOptions,
 ): Records {
   if (app !== "babytime" && files.length > 1) throw new ExportError("many-files");
   if (app !== "nara")
@@ -82,9 +113,8 @@ export function readExports(
     } catch {
       throw new ExportError("time-zone");
     }
-  const parsed = files.map(({ name, bytes }): ParsedExport => {
-    if (app === "babytime") return parseBabytime(name, bytes, timeZone);
-    const text = Buffer.from(bytes).toString("utf8");
+  const parsed = textsOf(app, files, maxText).map(({ name, text }): ParsedExport => {
+    if (app === "babytime") return parseExportText(name, text, timeZone);
     return app === "nara"
       ? parseNaraText(name, text)
       : parseHuckleberryText(name, text, timeZone, problemOf);

@@ -384,8 +384,13 @@ export function planImport(
       minute(e.at) >= minute(from) &&
       (until === undefined || minute(e.at) <= minute(until)),
   );
+  // Few entries are in progress, and a long log makes a look at all of them slow.
+  const running = existing.filter(
+    ({ type, endedAt, nursing }) =>
+      (type === STORED_TYPE.nap && endedAt === null) || nursing?.running,
+  );
   const blocked = actions.flatMap(({ action, item }) => {
-    const by = action === "create" && existing.find((e) => isBlocked(item.entry, e));
+    const by = action === "create" && running.find((e) => isBlocked(item.entry, e));
     return by ? [{ item, by }] : [];
   });
   return { actions, onlyInBabia, blocked };

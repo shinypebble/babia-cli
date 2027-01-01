@@ -1,6 +1,6 @@
 {
   "name": "@shinypebbletech/babia",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "The command line for Babia, the shared baby log. Made for scripts and AI agents.",
   "keywords": [
     "agent",
