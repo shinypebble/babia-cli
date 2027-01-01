@@ -77,13 +77,13 @@ const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
 const ML_PER_OZ = 29.5735;
 const GRAMS_PER_LB = 453.59237;
 /**
- * A plan asks for the same names again and again, and a key is slow to make.
- * Each plan empties it, so that a server keeps no names of a family.
+ * Only while a plan is made: it asks for the same names again and again, and a
+ * key is slow to make. So a server keeps no names of a family.
  */
-const nameKeys = new Map<string, string>();
+let nameKeys: Map<string, string> | undefined;
 /** Babia takes names as one that differ only in case, in signs, or in a plural. */
 function nameKey(name: string): string {
-  const known = nameKeys.get(name);
+  const known = nameKeys?.get(name);
   if (known !== undefined) return known;
   const key = name
     .toLowerCase()
@@ -92,7 +92,7 @@ function nameKey(name: string): string {
     .split(" ")
     .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word))
     .join(" ");
-  nameKeys.set(name, key);
+  nameKeys?.set(name, key);
   return key;
 }
 const same = (a: string | null, b: string) => a !== null && nameKey(a) === nameKey(b);
@@ -310,6 +310,21 @@ export function planImport(
   from: string,
   until?: string,
 ): Plan {
+  nameKeys = new Map();
+  try {
+    return planOf(items, existing, imported, from, until);
+  } finally {
+    nameKeys = undefined;
+  }
+}
+
+function planOf(
+  items: ImportItem[],
+  existing: BabiaEntry[],
+  imported: Map<string, string>,
+  from: string,
+  until: string | undefined,
+): Plan {
   // An entry imported from a record that the parent changed since (a memo
   // added, then a new export) is free to match that record's new version.
   const taken = new Set(items.flatMap((item) => imported.get(item.key) ?? []));
@@ -401,7 +416,6 @@ export function planImport(
     const by = action === "create" && running.find((e) => isBlocked(item.entry, e));
     return by ? [{ item, by }] : [];
   });
-  nameKeys.clear();
   return { actions, onlyInBabia, blocked };
 }
 
