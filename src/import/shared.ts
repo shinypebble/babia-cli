@@ -51,6 +51,8 @@ export interface ReadOptions {
    * with thousands of them would keep the program busy for minutes.
    */
   maxInMinute?: number;
+  /** The most rows of a CSV file, for the same kind of program: a row can be two bytes. */
+  maxRows?: number;
 }
 
 export interface Records {
@@ -73,7 +75,7 @@ export class ExportError extends Error {
     /**
      * "many-files": only BabyTime gives more than one file for a baby. Two files
      * of another app can be two children, and nothing in them says so.
-     * "too-large": more than `maxText` or `maxInMinute`.
+     * "too-large": more than `maxText`, `maxInMinute`, or `maxRows`.
      */
     readonly reason: "many-files" | "time-zone" | "too-large" | "two-babies" | "no-entries",
     readonly details: { babies?: number; unread?: UnreadRow[] } = {},
@@ -111,7 +113,14 @@ function textsOf(app: SourceApp, files: ExportFile[], maxText?: number) {
 export function readExports(
   app: SourceApp,
   files: ExportFile[],
-  { timeZone = "", dropRepeats: drop = false, problemOf, maxText, maxInMinute }: ReadOptions,
+  {
+    timeZone = "",
+    dropRepeats: drop = false,
+    problemOf,
+    maxText,
+    maxInMinute,
+    maxRows,
+  }: ReadOptions,
 ): Records {
   if (app !== "babytime" && files.length > 1) throw new ExportError("many-files");
   if (app !== "nara")
@@ -122,9 +131,14 @@ export function readExports(
     }
   const parsed = textsOf(app, files, maxText).map(({ name, text }): ParsedExport => {
     if (app === "babytime") return parseExportText(name, text, timeZone);
-    return app === "nara"
-      ? parseNaraText(name, text)
-      : parseHuckleberryText(name, text, timeZone, problemOf);
+    try {
+      return app === "nara"
+        ? parseNaraText(name, text, maxRows)
+        : parseHuckleberryText(name, text, timeZone, problemOf, maxRows);
+    } catch (error) {
+      if (error instanceof TooLargeError) throw new ExportError("too-large");
+      throw error;
+    }
   });
   const names = [...new Set(parsed.map(({ babyName }) => babyName))];
   if (names.length > 1) throw new ExportError("two-babies", { babies: names.length });

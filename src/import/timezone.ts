@@ -15,10 +15,19 @@ export interface WallTime {
   minute: number;
 }
 
+/**
+ * One key for every spelling of a zone: `Intl` takes it in any case, and each
+ * spelling would stay in memory. Only A to Z, because the Kelvin sign also has a
+ * small "k", and `Intl` refuses it.
+ */
+export const zoneKey = (timeZone: string) =>
+  timeZone.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(timeZone: string): Intl.DateTimeFormat {
-  let fmt = formatters.get(timeZone);
+  const zone = zoneKey(timeZone);
+  let fmt = formatters.get(zone);
   if (!fmt) {
     // Throws RangeError for an unknown zone: exactly what we want.
     fmt = new Intl.DateTimeFormat("en-US", {
@@ -31,7 +40,7 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
       minute: "2-digit",
       second: "2-digit",
     });
-    formatters.set(timeZone, fmt);
+    formatters.set(zone, fmt);
   }
   return fmt;
 }

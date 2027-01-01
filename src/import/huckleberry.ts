@@ -429,8 +429,9 @@ export function parseHuckleberryText(
   text: string,
   timeZone: string,
   problemOf: (entry: BatchEntry) => string | undefined,
+  maxRows?: number,
 ): ParsedExport {
-  const [header, ...rows] = parseCsv(file, text);
+  const [header, ...rows] = parseCsv(file, text, maxRows);
   const columns = (header?.cells ?? []).map((cell) => cell.trim());
   if (columns.length !== COLUMNS.length || COLUMNS.some((name, i) => columns[i] !== name))
     throw new ParseError(

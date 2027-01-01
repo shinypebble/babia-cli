@@ -76,15 +76,25 @@ const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
 
 const ML_PER_OZ = 29.5735;
 const GRAMS_PER_LB = 453.59237;
+/**
+ * A plan asks for the same names again and again, and a key is slow to make.
+ * Each plan empties it, so that a server keeps no names of a family.
+ */
+const nameKeys = new Map<string, string>();
 /** Babia takes names as one that differ only in case, in signs, or in a plural. */
-const nameKey = (name: string) =>
-  name
+function nameKey(name: string): string {
+  const known = nameKeys.get(name);
+  if (known !== undefined) return known;
+  const key = name
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(" ")
     .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word))
     .join(" ");
+  nameKeys.set(name, key);
+  return key;
+}
 const same = (a: string | null, b: string) => a !== null && nameKey(a) === nameKey(b);
 
 const words = (entry: BatchEntry) => ("text" in entry ? (entry.text ?? "") : "");
@@ -391,6 +401,7 @@ export function planImport(
     const by = action === "create" && running.find((e) => isBlocked(item.entry, e));
     return by ? [{ item, by }] : [];
   });
+  nameKeys.clear();
   return { actions, onlyInBabia, blocked };
 }
 
