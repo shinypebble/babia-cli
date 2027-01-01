@@ -16,7 +16,8 @@
  */
 
 import { BOTTLE_LIMITS } from "./map.ts";
-import { lookup, ParseError } from "./parse-error.ts";
+import { lookup, ParseError, TooLargeError } from "./parse-error.ts";
+import { zoneKey } from "./timezone.ts";
 import type { Amount, BreastSide, NeutralEntry, ParsedExport, SourceRef } from "./types.ts";
 
 interface Row {
@@ -26,7 +27,7 @@ interface Row {
 }
 
 /** RFC 4180: quoted cells can hold commas, doubled quotes, and line breaks. */
-export function parseCsv(file: string, text: string): Row[] {
+export function parseCsv(file: string, text: string, maxRows = Number.POSITIVE_INFINITY): Row[] {
   const rows: Row[] = [];
   const source = text.replace(/^\uFEFF/, "");
   let cells: string[] = [];
@@ -38,6 +39,9 @@ export function parseCsv(file: string, text: string): Row[] {
   const endRow = () => {
     cells.push(cell);
     if (cells.length > 1 || cell !== "") rows.push({ line: start, cells });
+    // The header is a row too.
+    if (rows.length > maxRows + 1)
+      throw new TooLargeError(`more than ${maxRows} rows`, file, start, "(row not shown)");
     cells = [];
     cell = "";
     wasQuoted = false;
@@ -99,7 +103,8 @@ const clocks = new Map<string, Intl.DateTimeFormat>();
 
 /** "2026-10-01 07:30:05": the clock in the zone at that moment, as Nara writes it. */
 function clockAt(ms: number, timeZone: string): string {
-  let clock = clocks.get(timeZone);
+  const zone = zoneKey(timeZone);
+  let clock = clocks.get(zone);
   if (!clock) {
     clock = new Intl.DateTimeFormat("en-US", {
       timeZone,
@@ -111,7 +116,7 @@ function clockAt(ms: number, timeZone: string): string {
       minute: "2-digit",
       second: "2-digit",
     });
-    clocks.set(timeZone, clock);
+    clocks.set(zone, clock);
   }
   const p = Object.fromEntries(clock.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
@@ -127,19 +132,26 @@ class Record_ {
   constructor(
     private readonly file: string,
     readonly line: number,
-    private readonly cells: Map<string, string>,
+    /** The place of each column, one map for the whole file. */
+    private readonly places: Map<string, number>,
+    private readonly cells: string[],
   ) {
-    this.type = cells.get("Type") ?? "";
+    this.type = this.cell("Type") ?? "";
   }
 
   fail(message: string): never {
     throw new ParseError(message, this.file, this.line, `Type: ${this.type}`);
   }
 
+  private cell(column: string): string | undefined {
+    const place = this.places.get(column);
+    return place === undefined ? undefined : this.cells[place];
+  }
+
   /** A cell, or undefined when it is empty. */
   get(column: string): string | undefined {
     this.used.add(column);
-    return this.cells.get(column)?.trim() || undefined;
+    return this.cell(column)?.trim() || undefined;
   }
 
   /** A column of this record's own type. */
@@ -198,8 +210,8 @@ class Record_ {
 
   /** A filled column that nothing read is one that this parser does not know. */
   finish(): void {
-    for (const [column, value] of this.cells)
-      if (value.trim() !== "" && !this.used.has(column) && !COMMON.has(column))
+    for (const [column, place] of this.places)
+      if (this.cells[place]?.trim() && !this.used.has(column) && !COMMON.has(column))
         this.fail(`"${column}" is filled, and the parser does not read it`);
   }
 }
@@ -416,7 +428,10 @@ function entriesOf(record: Record_, source: SourceRef): NeutralEntry[] {
     case "Vaccine": {
       const names = record.own("Vaccine");
       if (!names) return record.fail("no vaccine name");
-      const list = names.split(/\s*\n\s*/);
+      const list = names
+        .split("\n")
+        .map((name) => name.trim())
+        .filter(Boolean);
       const title = `${list.length > 1 ? "Vaccines" : "Vaccine"}: ${list.join(", ")}`;
       return [{ ...base, kind: "note", about: "health", title }];
     }
@@ -454,8 +469,8 @@ function entriesOf(record: Record_, source: SourceRef): NeutralEntry[] {
   }
 }
 
-export function parseNaraText(file: string, text: string): ParsedExport {
-  const [header, ...rows] = parseCsv(file, text);
+export function parseNaraText(file: string, text: string, maxRows?: number): ParsedExport {
+  const [header, ...rows] = parseCsv(file, text, maxRows);
   const columns = header?.cells ?? [];
   for (const column of NEEDED)
     if (!columns.includes(column))
@@ -463,12 +478,13 @@ export function parseNaraText(file: string, text: string): ParsedExport {
   if (new Set(columns).size !== columns.length)
     throw new ParseError("the header names a column twice", file, 1, "(header)");
 
+  const places = new Map(columns.map((column, i) => [column, i]));
   const entries: NeutralEntry[] = [];
   const ids = new Set<string>();
   /** The baby's key, with the name on the newest record: a parent can rename a baby. */
   let baby: { key: string; name: string; at: number } | undefined;
   for (const { line, cells } of rows) {
-    const record = new Record_(file, line, new Map(columns.map((c, i) => [c, cells[i] ?? ""])));
+    const record = new Record_(file, line, places, cells);
     // The profile row leaves out its last, empty cell. It holds no entry.
     if (record.type === "Profile") continue;
     if (cells.length !== columns.length)

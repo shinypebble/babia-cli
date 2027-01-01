@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { parseHuckleberryText } from "../../src/import/huckleberry.ts";
 import { mapEntries } from "../../src/import/map.ts";
+import { parseCsv } from "../../src/import/nara.ts";
 import type * as Shared from "../../src/import/shared.ts";
 import { storedZip } from "./zip.ts";
 
@@ -77,6 +78,37 @@ test("no more text than the program takes, and a zip counts what is in it", () =
   expect(read([plain, packed()], 2 * text.length)).toBeUndefined();
   expect(read([plain, packed()], 2 * text.length - 1)).toBe("too-large");
   expect(read([plain, packed()])).toBeUndefined();
+});
+
+test("no more records of one minute than the program takes", () => {
+  const read = (rows: number[], maxInMinute?: number) => {
+    const text = [
+      "Type,Start,End,Duration,Start Condition,Start Location,End Condition,Notes",
+      ...rows.map((minute, i) => `Diaper,2026-09-05 10:${minute},,,,,Pee,note ${i}`),
+    ].join("\n");
+    const files = [{ name, bytes: new TextEncoder().encode(text) }];
+    return reasonOf(() => readExports("huckleberry", files, { timeZone, problemOf, maxInMinute }));
+  };
+  expect(read([30, 30, 31, 31], 2)).toBeUndefined();
+  expect(read([30, 31, 30, 30], 2)).toBe("too-large");
+  expect(read([30, 30, 30])).toBeUndefined();
+});
+
+test("a zone in any case, but not with a letter that only looks like one of its own", () => {
+  const read = (zone: string) =>
+    reasonOf(() => readExports("huckleberry", [{ name, bytes }], { timeZone: zone, problemOf }));
+  expect(read("America/New_York")).toBeUndefined();
+  expect(read("america/new_york")).toBeUndefined();
+  expect(read(`America/New_Yor${String.fromCharCode(0x212a)}`)).toBe("time-zone");
+});
+
+test("no more rows of a CSV file than the program takes", () => {
+  const read = (maxRows?: number) =>
+    reasonOf(() => readExports("huckleberry", [{ name, bytes }], { timeZone, problemOf, maxRows }));
+  const rows = parseCsv(name, new TextDecoder().decode(bytes)).length - 1;
+  expect(read(rows)).toBeUndefined();
+  expect(read(rows - 1)).toBe("too-large");
+  expect(read()).toBeUndefined();
 });
 
 test("a file that is no import says why, and not in words for a person", async () => {

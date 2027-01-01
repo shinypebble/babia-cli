@@ -76,15 +76,25 @@ const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
 
 const ML_PER_OZ = 29.5735;
 const GRAMS_PER_LB = 453.59237;
+/**
+ * Only while a plan is made: it asks for the same names again and again, and a
+ * key is slow to make. So a server keeps no names of a family.
+ */
+let nameKeys: Map<string, string> | undefined;
 /** Babia takes names as one that differ only in case, in signs, or in a plural. */
-const nameKey = (name: string) =>
-  name
+function nameKey(name: string): string {
+  const known = nameKeys?.get(name);
+  if (known !== undefined) return known;
+  const key = name
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .split(" ")
     .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word))
     .join(" ");
+  nameKeys?.set(name, key);
+  return key;
+}
 const same = (a: string | null, b: string) => a !== null && nameKey(a) === nameKey(b);
 
 const words = (entry: BatchEntry) => ("text" in entry ? (entry.text ?? "") : "");
@@ -300,6 +310,21 @@ export function planImport(
   from: string,
   until?: string,
 ): Plan {
+  nameKeys = new Map();
+  try {
+    return planOf(items, existing, imported, from, until);
+  } finally {
+    nameKeys = undefined;
+  }
+}
+
+function planOf(
+  items: ImportItem[],
+  existing: BabiaEntry[],
+  imported: Map<string, string>,
+  from: string,
+  until: string | undefined,
+): Plan {
   // An entry imported from a record that the parent changed since (a memo
   // added, then a new export) is free to match that record's new version.
   const taken = new Set(items.flatMap((item) => imported.get(item.key) ?? []));
@@ -333,6 +358,8 @@ export function planImport(
   // A bottle of two milks can be in Babia as one: then both of its parts are
   // there, and a new bottle for one of them would count that milk twice.
   const wholes = new Map<ImportItem, string>();
+  // By minute, as `at`: a look at every bottle for each pair makes a long log slow.
+  const bottlesAt = Map.groupBy(items.filter(isBottle), ({ entry }) => minute(entry.at));
   for (const [one, other] of splitBottles(items)) {
     if ([one, other].some((item) => imported.has(item.key) || matched.has(item))) continue;
     const near = (at.get(minute(one.entry.at)) ?? []).filter(
@@ -340,13 +367,9 @@ export function planImport(
     );
     const [whole] = near;
     // A bottle of its own with that amount comes first.
-    const bottles = items.filter(
-      (item): item is BottleItem =>
-        isBottle(item) &&
-        minute(item.entry.at) === minute(one.entry.at) &&
-        !imported.has(item.key) &&
-        !matched.has(item),
-    );
+    const bottles = bottlesAt
+      .get(minute(one.entry.at))!
+      .filter((item) => !imported.has(item.key) && !matched.has(item));
     if (!whole || near.length > 1 || bottles.some(({ entry }) => sameAmount(entry, whole)))
       continue;
     taken.add(whole.id);

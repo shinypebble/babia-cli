@@ -174,7 +174,11 @@ test("a zip with both orders reads the oldest-first file", () => {
     [file.replace("_asc", "_desc"), "not read"],
     [file, text],
   ]);
-  expect(unzipExportText("activity.zip", zip)).toMatchObject({ name: file, text });
+  expect(unzipExportText("activity.zip", zip)).toEqual({
+    name: file,
+    text,
+    size: Buffer.byteLength(text),
+  });
   expect(parseExportText(file, text.replaceAll("\n", "\r\n"), TZ)).toEqual(
     parseExportText(file, text, TZ),
   );
